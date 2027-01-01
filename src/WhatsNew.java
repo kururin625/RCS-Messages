@@ -42,7 +42,7 @@ final class WhatsNew {
     /** Something new: the icon, the title, a sentence, and the settings page that has it (or null). */
     private static final String[][] HIGHLIGHTS = {
         {"chat", "Pick your bubbles", "Classic shows the time inside every bubble. Minimal keeps them clean.", "bubbles"},
-        {"location-off", "Photos without the place", "Photos and videos you send no longer tell where they were taken.", "chat"},
+        {"location-off", "Photos without the place", "Photos and videos you send no longer tell where they were taken.", "priv"},
         {"download", "Files from strangers wait", "RCS files from people who aren't in your contacts only download when you tap them.", null},
     };
 

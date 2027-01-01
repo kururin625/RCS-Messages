@@ -1056,6 +1056,16 @@ final class You {
         return s;
     }
 
+    /** Messages (fork): the faint edge around a picture, so a white one doesn't melt into a light chat. */
+    static int hairline() {
+        return dark ? 0x1fffffff : 0x1f000000;
+    }
+
+    /** Messages (fork): how much room a tail takes beside its bubble, in pixels. */
+    static int tailRoom(Context cx) {
+        return Math.round(Tail.WIDTH * cx.getResources().getDisplayMetrics().density);
+    }
+
     /** Leaves the tail's room beside a bubble w/o a tail, so every bubble in a run lines up on the sender side. */
     static void tailRoom(android.view.ViewGroup ln, boolean mine) {
         if (!on || ln.getChildCount() == 0) return;
@@ -1248,7 +1258,7 @@ final class You {
         // a faint hairline so a white picture keeps its edge on a light chat
         android.graphics.drawable.GradientDrawable hl = new android.graphics.drawable.GradientDrawable();
         hl.setCornerRadius(r);
-        hl.setStroke(Math.max(1, dp(cx, 1)), dark ? 0x1fffffff : 0x1f000000);
+        hl.setStroke(Math.max(1, dp(cx, 1)), hairline());
         fr.setForeground(hl);
         if (still != null) {
             android.view.View pb = new android.view.View(cx) {

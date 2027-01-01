@@ -2315,7 +2315,10 @@ final class Chat {
         boolean inside = BubbleStyle.timeInside(ac);
         // Messages (fork): both bubble styles join a run's bubbles w/ small corners on the sender side
         if (inside) BubbleStyle.cluster(ln, mg.mine, first, last);
-        else You.cluster(ln, mg.mine, first, last);
+        else {
+            You.cluster(ln, mg.mine, first, last);
+            BubbleStyle.joinMedia(ln, mg.mine, first, last);
+        }
         if (You.on && You.tails(ac)) { // Messages (fork): optional bubble tails
             if (last) You.tail(ln, mg.mine);
             else You.tailRoom(ln, mg.mine); // keeps the run's edges lined up w/ the tailed bubble
@@ -2486,6 +2489,7 @@ final class Chat {
                 cp.setMarginStart(You.dp(ac, 10));
                 cp.setMarginEnd(You.dp(ac, 10));
                 wp.addView(bd, cp);
+                BubbleStyle.chipOnCaption(bv, bd, mg.mine);
                 return wp;
             }
             bp.bottomMargin = bh / 4;
@@ -2970,7 +2974,7 @@ final class Chat {
     /** Messages (fork): the largest picture / video thumbnail in a chat, in dp (Google Messages-like). */
     private static final int MEDIA_W = 260, MEDIA_H = 320;
     /** Messages (fork): view tag w/ the spare bubble background of a media frame. */
-    private static final int MEDIA_BG = 0x7f0f0031;
+    static final int MEDIA_BG = 0x7f0f0031;
 
     /**
      * Builds the attachment part of a bubble. The space holds the last known size (or a tile size) until the file loads.
@@ -3040,6 +3044,7 @@ final class Chat {
             if (mv != null) {
                 if (BubbleStyle.timeInside(ac)) BubbleStyle.frameMedia(ac, mv); // Messages (fork): inside a bubble frame
                 bx.addView(mv);
+                BubbleStyle.applyJoin(bx); // Messages (fork): Minimal style, joins the run's other bubbles
                 if (bx.isAttachedToWindow()) Motion.mediaLoaded(mv); // Messages (fork): loaded late, fades in
                 bx.setContentDescription((at.still != null ? "Video " : "Photo ") + at.name);
                 return;
@@ -3069,6 +3074,7 @@ final class Chat {
         }
         if (at.error != null || !at.type.startsWith("audio/")) {
             bx.addView(fileTile(at));
+            BubbleStyle.applyJoin(bx); // Messages (fork)
             return;
         }
         Uri ur = Uri.parse(mg.uri);
@@ -3083,6 +3089,7 @@ final class Chat {
         ln.setFontFeatureSettings("tnum");
         rw.addView(ln, inset(8));
         bx.addView(rw);
+        BubbleStyle.applyJoin(bx); // Messages (fork)
     }
 
     /**

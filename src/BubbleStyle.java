@@ -339,6 +339,144 @@ final class BubbleStyle {
         stage.addView(status, sp);
     }
 
+    // ------------------------------------------------------------------ Minimal: pictures and files in a run
+
+    /** View tag on an attachment's frame: how it joins its neighbors. */
+    private static final int JOIN_TAG = 0x7f0f0053;
+    /** Corner radius where bubbles join in the Minimal style, in the bubble background's units. */
+    private static final int MINIMAL_BIG = 24, MINIMAL_JOIN = 6;
+
+    /** How an attachment sits in its run. */
+    private static final class Join {
+        final boolean mine, above, below, tails, last;
+
+        /**
+         * @param mine  true for a sent message (right side)
+         * @param above true when a bubble of the same run is right above
+         * @param below true when its own caption or a bubble of the same run is right below
+         * @param tails true when Bubble tails is on
+         * @param last  true when nothing of its run comes after it, not even a caption
+         */
+        Join(boolean mine, boolean above, boolean below, boolean tails, boolean last) {
+            this.mine = mine;
+            this.above = above;
+            this.below = below;
+            this.tails = tails;
+            this.last = last;
+        }
+    }
+
+    /**
+     * Joins a picture, video, voice message or file of the Minimal style, and its caption, w/ the bubbles of its run:
+     * small corners where they meet, and the tail on the caption (or on the file, when it's the end of the run).
+     * @param ln    the row that holds the message frame as its last child
+     * @param mine  true for a sent message (right side)
+     * @param first true when it starts a run
+     * @param last  true when it ends a run
+     */
+    static void joinMedia(android.view.ViewGroup ln, boolean mine, boolean first, boolean last) {
+        if (!You.on || ln.getChildCount() == 0) return;
+        View frame = ln.getChildAt(ln.getChildCount() - 1);
+        if (!(frame instanceof android.view.ViewGroup) || ((android.view.ViewGroup) frame).getChildCount() == 0) return;
+        View column = ((android.view.ViewGroup) frame).getChildAt(0);
+        if (!(column instanceof LinearLayout) || ((LinearLayout) column).getChildCount() == 0) return;
+        View media = ((LinearLayout) column).getChildAt(0);
+        if (media.getTag(Chat.MEDIA_BG) == null) return; // no attachment that stands on its own
+        boolean tails = You.tails(ln.getContext());
+        View caption = ((LinearLayout) column).getChildAt(1);
+        if (caption != null && caption.getBackground() instanceof UiHelper.Box) {
+            ((UiHelper.Box) caption.getBackground()).corner(corners(mine, MINIMAL_BIG, MINIMAL_JOIN, last ? MINIMAL_BIG : MINIMAL_JOIN));
+            if (last && tails) You.tailOn(caption, mine, MINIMAL_BIG);
+        }
+        media.setTag(JOIN_TAG, new Join(mine, !first, caption != null || !last, last && tails, caption == null));
+        if (((android.view.ViewGroup) media).getChildCount() > 0) applyJoin((android.widget.FrameLayout) media);
+    }
+
+    /**
+     * Minimal style: a caption is mostly narrower than its picture, so the reaction chip moves over to the caption's
+     * corner (it's placed by the whole message's width, which is the picture's).
+     * @param message the message: a column w/ the attachment and its caption, or anything else (then nothing happens)
+     * @param chip    the reaction chip
+     * @param mine    true for a sent message (the chip sits on the left corner), false for theirs (right corner)
+     */
+    static void chipOnCaption(View message, View chip, boolean mine) {
+        if (!(message instanceof LinearLayout) || ((LinearLayout) message).getChildCount() < 2
+                || ((LinearLayout) message).getChildAt(0).getTag(Chat.MEDIA_BG) == null) return;
+        View caption = ((LinearLayout) message).getChildAt(1);
+        message.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) ->
+                chip.setTranslationX(mine ? caption.getLeft() : caption.getRight() - v.getWidth()));
+    }
+
+    /** The four corners of a bubble (from the top left, clockwise), w/ its own ones on the sender's side. */
+    private static int[] corners(boolean mine, int big, int top, int bottom) {
+        return mine ? new int[]{big, top, bottom, big} : new int[]{top, big, big, bottom};
+    }
+
+    /**
+     * Shapes a loaded attachment the way {@link #joinMedia} asked for. Runs once per row: from there when the file was
+     * loaded already, else when it arrives.
+     * @param media the attachment's frame, w/ its content
+     */
+    static void applyJoin(android.widget.FrameLayout media) {
+        Object tag = media.getTag(JOIN_TAG);
+        if (!(tag instanceof Join) || media.getChildCount() == 0) return;
+        Join join = (Join) tag;
+        Context cx = media.getContext();
+        boolean tail = false;
+        if (media.getBackground() instanceof UiHelper.Box) { // a voice message or file has a bubble of its own
+            ((UiHelper.Box) media.getBackground()).corner(corners(join.mine, MINIMAL_BIG,
+                    join.above ? MINIMAL_JOIN : MINIMAL_BIG, join.below ? MINIMAL_JOIN : MINIMAL_BIG));
+            tail = join.tails && join.last;
+            if (tail) You.tailOn(media, join.mine, MINIMAL_BIG);
+        } else {
+            int[] dp = corners(join.mine, You.MEDIA_R, join.above ? MINIMAL_JOIN : You.MEDIA_R, join.below ? MINIMAL_JOIN : You.MEDIA_R);
+            float[] radii = new float[8];
+            for (int k = 0; k < 8; k++) radii[k] = You.dp(cx, dp[k / 2]);
+            View picture = media.getChildAt(0);
+            media.removeViewAt(0);
+            picture.setClipToOutline(false);
+            android.graphics.drawable.GradientDrawable edge = new android.graphics.drawable.GradientDrawable();
+            edge.setCornerRadii(radii);
+            edge.setStroke(Math.max(1, You.dp(cx, 1)), You.hairline());
+            picture.setForeground(edge);
+            Rounded rounded = new Rounded(cx, radii);
+            rounded.addView(picture);
+            media.addView(rounded, new android.widget.FrameLayout.LayoutParams(-2, -2));
+        }
+        if (join.tails && !tail && media.getLayoutParams() instanceof LinearLayout.LayoutParams) { // lines up w/ the tailed bubble
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) media.getLayoutParams();
+            int room = You.tailRoom(cx);
+            if (join.mine) lp.setMarginEnd(room);
+            else lp.setMarginStart(room);
+            media.setLayoutParams(lp);
+        }
+    }
+
+    /** A frame that cuts its content to a shape w/ four different corners (an outline does that only since Android 13). */
+    private static final class Rounded extends android.widget.FrameLayout {
+        private final Path shape = new Path();
+        private final float[] radii;
+
+        Rounded(Context cx, float[] radii) {
+            super(cx);
+            this.radii = radii;
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int ow, int oh) {
+            shape.reset();
+            shape.addRoundRect(0, 0, w, h, radii, Path.Direction.CW);
+        }
+
+        @Override
+        protected void dispatchDraw(Canvas c) {
+            int saved = c.save();
+            c.clipPath(shape);
+            super.dispatchDraw(c);
+            c.restoreToCount(saved);
+        }
+    }
+
     /** Gives a picture inside a bubble frame smaller corners than a picture on its own, and no hairline. */
     static void frameMedia(Context cx, View media) {
         float radius = You.dp(cx, MEDIA_RADIUS);

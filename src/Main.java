@@ -3724,7 +3724,7 @@ public final class Main extends Activity implements Chat.Host {
         bd.addView(You.lead(srow("Appearance", You.on ? "Theme, text size, bubble colors" : "Theme, bubbles, font", () -> sopen("look")), "palette"));
         bd.addView(You.lead(srow("Stickers and reactions", "Packs and quick reactions", () -> sopen("stik")), "mood"));
         if (You.on) bd.addView(You.gap(this));
-        bd.addView(You.lead(srow("Privacy and safety", "Device identifiers", () -> sopen("priv")), "shield"));
+        bd.addView(You.lead(srow("Privacy and safety", You.on ? "Location on media, device identifiers" : "Device identifiers", () -> sopen("priv")), "shield"));
         if (!You.on || prefs().getBoolean("adv", false)) {
             bd.addView(You.lead(srow("Advanced", You.on ? "Registration and keys" : "Registration, keys, diagnostics",
                     () -> advanced(sect)), "tune"));
@@ -3849,10 +3849,6 @@ public final class Main extends Activity implements Chat.Host {
                         v -> sp.edit().putBoolean("novoice", !v).apply()));
                 side(bd, UiHelper.text(this, "When off, the mic button and Record audio are hidden, so a voice "
                         + "message can't be sent by accident.", UiHelper.DIM, false), 0);
-                // Messages (fork): takes the place a photo or video was taken out of the copy that's sent, on by default
-                bd.addView(UiHelper.switchRow(this, "Remove location metadata on media", LocationData.removes(this), v -> LocationData.removes(this, v)));
-                side(bd, UiHelper.text(this, "Photos and videos are sent without the place they were taken.",
-                        UiHelper.DIM, false), 0);
                 // Messages (fork): Sent / Delivered under your newest text message (SMS/MMS), off by default
                 if (You.on) bd.addView(UiHelper.switchRow(this, "Sent and delivered for SMS/MMS",
                         sp.getBoolean("sms_receipts", false), v -> {
@@ -3921,6 +3917,10 @@ public final class Main extends Activity implements Chat.Host {
                 break;
             case "priv":
                 ttl = "Privacy and safety";
+                // Messages (fork): takes the place a photo or video was taken out of the copy that's sent, on by default
+                bd.addView(UiHelper.switchRow(this, "Remove location metadata on media", LocationData.removes(this), v -> LocationData.removes(this, v)));
+                side(bd, UiHelper.text(this, "Photos and videos are sent without the place they were taken.",
+                        UiHelper.DIM, false), 0);
                 bd.addView(UiHelper.switchRow(this, "Spoof device identifiers", Tel.spoofOn(this),
                         v -> Tel.setSpoof(this, v)));
                 if (You.on) side(bd, UiHelper.text(this, "Sends a made-up serial number and IMEI to Google when you set "
