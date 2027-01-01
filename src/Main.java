@@ -148,6 +148,8 @@ public final class Main extends Activity implements Chat.Host {
     private final ArrayList<String> fwdq = new ArrayList<>();
     private String sect = "";
     private String spg = "";
+    /** Messages (fork): true while a settings page opened from What's New shows; Back returns there. */
+    private boolean fromNews;
     private TextView res;
     private LinearLayout sco;
     private String pnum;
@@ -883,7 +885,7 @@ public final class Main extends Activity implements Chat.Host {
         You.frame(content);
         String pk = v + "|" + (v == SETTINGS ? spg : "") + "|" + (v == INBOX ? (arcv ? "a" : trcv ? "t" : "") : "")
                 + "|" + (v == CHAT ? tid : 0);
-        int dep = v == INBOX ? (arcv || trcv ? 1 : 0) : v == SETTINGS ? (spg.isEmpty() ? 1 : 2) : v == ADV ? 2 : 1;
+        int dep = v == INBOX ? (arcv || trcv ? 1 : 0) : v == SETTINGS ? (spg.isEmpty() ? 1 : fromNews ? 3 : 2) : v == ADV ? 2 : 1;
         // Messages (fork): a settings page drawn again in place (a switch that shows / hides rows) keeps its scroll
         // and moves its rows instead of jumping
         ViewGroup contentNow = findViewById(android.R.id.content);
@@ -974,7 +976,8 @@ public final class Main extends Activity implements Chat.Host {
             case SETTINGS:
                 if (spg.isEmpty()) inbox();
                 else {
-                    spg = "";
+                    spg = fromNews && !spg.equals("news") ? "news" : ""; // Messages (fork): back to What's New
+                    fromNews = false;
                     settings();
                 }
                 break;
@@ -3710,6 +3713,10 @@ public final class Main extends Activity implements Chat.Host {
         LinearLayout cl = UiHelper.column(this);
         cl.addView(UiHelper.bar(this, this::back, "Back", null, "Settings"));
         LinearLayout bd = UiHelper.column(this);
+        if (You.on) { // Messages (fork): what changed in this version
+            bd.addView(WhatsNew.card(this, () -> sopen("news")), new LinearLayout.LayoutParams(-1, -2));
+            bd.addView(You.gap(this));
+        }
         bd.addView(You.lead(srow("Messaging", "SIM cards, RCS, resend as text", () -> sopen("send")), "sim"));
         bd.addView(You.lead(srow("Chats", You.on ? "Encryption, receipts, typing, folders" : "Receipts, typing, folders", () -> sopen("chat")), "chat"));
         bd.addView(You.lead(srow("Notifications", "Chat bubbles", () -> sopen("note")), "bell"));
@@ -3769,6 +3776,13 @@ public final class Main extends Activity implements Chat.Host {
         LinearLayout sims = null;
         String ttl;
         switch (spg) {
+            case "news": // Messages (fork)
+                ttl = "What's New";
+                WhatsNew.fill(this, bd, p -> {
+                    fromNews = true;
+                    sopen(p);
+                }, this::web);
+                break;
             case "look":
                 ttl = "Appearance";
                 if (You.on) {
@@ -3836,7 +3850,7 @@ public final class Main extends Activity implements Chat.Host {
                 side(bd, UiHelper.text(this, "When off, the mic button and Record audio are hidden, so a voice "
                         + "message can't be sent by accident.", UiHelper.DIM, false), 0);
                 // Messages (fork): takes the place a photo or video was taken out of the copy that's sent, on by default
-                bd.addView(UiHelper.switchRow(this, "Remove location", LocationData.removes(this), v -> LocationData.removes(this, v)));
+                bd.addView(UiHelper.switchRow(this, "Remove location metadata on media", LocationData.removes(this), v -> LocationData.removes(this, v)));
                 side(bd, UiHelper.text(this, "Photos and videos are sent without the place they were taken.",
                         UiHelper.DIM, false), 0);
                 // Messages (fork): Sent / Delivered under your newest text message (SMS/MMS), off by default

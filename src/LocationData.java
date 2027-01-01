@@ -12,8 +12,8 @@ import java.util.regex.Pattern;
 import java.util.zip.CRC32;
 
 /**
- * Messages (fork): removes location data from photos and videos that go out (Settings > Chats > Remove location, on
- * by default). The picture itself, its rotation, date and camera data stay as they are, and nothing is encoded again:
+ * Messages (fork): removes location data from photos and videos that go out (Settings > Chats > Remove location metadata on media,
+ * on by default). The picture itself, its rotation, date and camera data stay as they are, and nothing is encoded again:
  * only the bytes that hold the location are blanked. The file on the phone isn't touched, just the copy that's sent.
  * <p>
  * Covered: the GPS block of Exif data (JPEG, PNG, WebP, HEIC, AVIF, TIFF / DNG), GPS fields in XMP text, and the
@@ -59,7 +59,7 @@ final class LocationData {
             RcsClient.p("location: couldn't go through a " + file.length + " byte file: " + ex);
         }
         if (found(out)) {
-            throw new IllegalStateException("The location couldn't be removed from this file. To send it anyway, turn off Remove location in Settings > Chats.");
+            throw new IllegalStateException("The location couldn't be removed from this file. To send it anyway, turn off \"Remove location metadata on media\" in Settings > Chats.");
         }
         return out;
     }
