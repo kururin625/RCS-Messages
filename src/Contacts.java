@@ -88,6 +88,18 @@ final class Contacts {
     }
 
     /**
+     * Messages (fork): the small photo of a contact. It sits in the contacts database itself, so it still opens when
+     * the full-size photo's file is missing.
+     * @param cx     any context
+     * @param number the raw sender address
+     * @return the thumbnail uri, or null
+     */
+    static Uri thumb(Context cx, String number) {
+        String[] r4 = find(cx, number);
+        return r4.length < 2 || r4[1] == null ? null : Uri.parse(r4[1]);
+    }
+
+    /**
      * Looks a number up in the cache, then in the provider.
      *
      * @param cx     any context

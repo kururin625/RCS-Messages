@@ -9,6 +9,9 @@ read -r VC VN < VERSION
 : "${ANDROID_NDK:?set ANDROID_NDK to the NDK root}"
 : "${KS:?set KS to the signing keystore}"
 : "${KS_PASS:?set KS_PASS to the keystore password}"
+# Messages: keep the password in this script only; the build tools it runs (cargo, cmake, crate build
+# scripts) don't get it in their environment. apksigner gets it just for its own run below.
+export -n KS_PASS
 KS_ALIAS="${KS_ALIAS:-a}"
 BT="$ANDROID_HOME/build-tools/${BUILD_TOOLS:-37.0.0}"
 AJ="${ANDROID_JAR:-$(ls -d "$ANDROID_HOME"/platforms/*/android.jar | LC_ALL=C sort | tail -n 1)}"
@@ -60,14 +63,16 @@ find "$T/cls" -name '*.class' | LC_ALL=C sort > "$T/cls.txt"
 "$BT/d8" --output "$T/dex" --lib "$AJ" --min-api 30 @"$T/cls.txt"
 (cd "$T/dex" && zip -q -X ../base.apk classes*.dex)
 
+# Messages: one APK w/ the native code of every phone type, instead of one APK per type
+mkdir -p "$T/lib"
+cp "$T/base.apk" "$T/u.apk"
 for abi in $ABIS; do
-    W="$T/$abi"
-    mkdir -p "$W/lib/$abi"
-    cp "$T/base.apk" "$W/u.apk"
-    cp build/so/"$abi"/*.so "$W/lib/$abi/"
-    (cd "$W" && zip -q -X -r u.apk lib)
-    "$BT/zipalign" -f -p 4 "$W/u.apk" "$W/al.apk"
-    "$BT/apksigner" sign --ks "$KS" --ks-pass env:KS_PASS --ks-key-alias "$KS_ALIAS" --out "out/messages-$abi.apk" "$W/al.apk"
-    rm -f "out/messages-$abi.apk.idsig"
+    mkdir -p "$T/lib/$abi"
+    cp build/so/"$abi"/*.so "$T/lib/$abi/"
 done
+(cd "$T" && zip -q -X -r u.apk lib)
+"$BT/zipalign" -f -p 4 "$T/u.apk" "$T/al.apk"
+rm -f out/*.apk
+KS_PASS="$KS_PASS" "$BT/apksigner" sign --ks "$KS" --ks-pass env:KS_PASS --ks-key-alias "$KS_ALIAS" --out out/messages-universal.apk "$T/al.apk"
+rm -f out/messages-universal.apk.idsig
 sha256sum out/*.apk

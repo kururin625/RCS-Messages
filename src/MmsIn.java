@@ -254,15 +254,26 @@ final class MmsIn {
             next(cx, st, MAN, "M-Retrieve.conf has an invalid From");
             return;
         }
-        nrsp(cx, st, 0x81);
+        long th, id;
         try {
             m4.sbi = sb;
             m4.cl = st.getString(LOC);
             if (m4.dt == 0) m4.dt = System.currentTimeMillis() / 1000L;
             Set<String> pe = peers(cx, m4, sb);
-            long th = Telephony.Threads.getOrCreateThreadId(cx, pe);
+            th = Telephony.Threads.getOrCreateThreadId(cx, pe);
             link(cx, th, pe, sb);
-            long id = Mms.wr(cx, m4, Telephony.Mms.MESSAGE_BOX_INBOX, 0, pe);
+            id = Mms.wr(cx, m4, Telephony.Mms.MESSAGE_BOX_INBOX, 0, pe);
+        } catch (IOException | IllegalArgumentException | IllegalStateException | SecurityException
+                | android.database.SQLException ex) {
+            // Messages (fork): nothing told the carrier the message arrived yet, so it still has it: download it
+            // again (w/ the usual back-off) instead of losing it
+            RcsClient.err("mms row " + row + " downloaded but not saved, kept " + indFile(cx, tk), ex);
+            next(cx, st, AUTO, "error saving: " + ex);
+            return;
+        }
+        // Messages (fork): the carrier hears "retrieved" only once the message is saved, since it may drop its copy then
+        nrsp(cx, st, 0x81);
+        try {
             if (row > 0L) {
                 int n4 = cx.getContentResolver().delete(
                         ContentUris.withAppendedId(Telephony.Mms.CONTENT_URI, row), null, null);
@@ -281,12 +292,12 @@ final class MmsIn {
                 }
             }
             Notify.message(cx, th, m4.fr, bd, m4.dt * 1000L, "n:" + id);
-            MmsPduProvider.drop(indFile(cx, tk));
         } catch (IOException | IllegalArgumentException | IllegalStateException | SecurityException
                 | android.database.SQLException ex) {
-            RcsClient.err("mms store failed after M-NotifyResp.ind, kept " + indFile(cx, tk), ex);
-            fin(cx, st, false, ex.toString());
+            // Messages (fork): the message itself is saved, so this is no failed download
+            RcsClient.err("mms row " + id + " is saved, but a step after that failed", ex);
         }
+        MmsPduProvider.drop(indFile(cx, tk));
     }
 
     /**

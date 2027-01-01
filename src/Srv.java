@@ -173,7 +173,8 @@ final class Srv {
         ServiceState serviceState;
         int state;
         try {
-            serviceState = this.tm.getServiceState(0);
+            // Messages (fork): getServiceState(int) is Android 13+, older phones crashed here
+            serviceState = android.os.Build.VERSION.SDK_INT >= 33 ? this.tm.getServiceState(0) : this.tm.getServiceState();
         } catch (SecurityException e) {
             RcsClient.p("survey: service state refused: " + e.getMessage());
             serviceState = null;

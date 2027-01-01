@@ -3752,29 +3752,37 @@ public class RcsClient {
     }
 
     /**
-     * Decodes message text, logging the raw bytes when they aren't clean UTF-8 text.
+     * Decodes message text (Messages fork: leniently, see below).
      * @param d4 the bytes
      * @param w4 what the bytes are, for the log
-     * @return the text, or empty when the bytes aren't text
+     * @return the text, w/ bad bytes as replacement characters and control characters other than new lines and tabs
+     *     dropped
      */
     static String utx(byte[] d4, String w4) {
+        // Messages (fork): a stray bad byte or control character no longer hides the whole message: bad bytes show
+        // as the replacement character and control characters are dropped. The log gets the sizes only, never the
+        // message's bytes (they used to go into app.log as base64).
         String s4;
         try {
             s4 = StandardCharsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
                     .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
                     .decode(java.nio.ByteBuffer.wrap(d4)).toString();
         } catch (java.nio.charset.CharacterCodingException e4) {
-            p("text: " + w4 + " part isn't valid UTF-8, " + d4.length + " bytes, raw " + Base64.encodeToString(d4, Base64.NO_WRAP));
-            return "";
+            p("text: " + w4 + " part isn't valid UTF-8, " + d4.length + " bytes, showing it w/ replacement characters");
+            s4 = new String(d4, StandardCharsets.UTF_8);
         }
+        StringBuilder sb4 = null;
         for (int n4 = 0; n4 < s4.length(); n4++) {
             char c4 = s4.charAt(n4);
-            if (Character.isISOControl(c4) && c4 != '\n' && c4 != '\r' && c4 != '\t') {
-                p("text: " + w4 + " part holds control char " + (int) c4 + ", " + d4.length + " bytes, raw " + Base64.encodeToString(d4, Base64.NO_WRAP));
-                return "";
+            boolean drop = Character.isISOControl(c4) && c4 != '\n' && c4 != '\r' && c4 != '\t';
+            if (drop && sb4 == null) {
+                p("text: " + w4 + " part holds control char " + (int) c4 + ", " + d4.length + " bytes, dropping the control chars");
+                sb4 = new StringBuilder(s4.length()).append(s4, 0, n4);
+            } else if (!drop && sb4 != null) {
+                sb4.append(c4);
             }
         }
-        return s4;
+        return sb4 == null ? s4 : sb4.toString();
     }
 
     /**

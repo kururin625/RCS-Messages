@@ -17,7 +17,7 @@ import android.widget.TextView;
 /**
  * Messages (fork): how message bubbles look (Settings > Appearance > Message bubbles).
  * <p>
- * Default (code name TIME_INSIDE): a run's bubbles join w/ small corners like Minimal, and each bubble holds its
+ * Classic (code name TIME_INSIDE, the one picked out of the box): a run's bubbles join w/ small corners like Minimal, and each bubble holds its
  * own time in the lower right, with a lock before it for end-to-end encrypted messages and the check circles after
  * it on your own messages (one = sent, two = delivered, two filled = read). Reactions hang under the bubble's
  * sender-side corner, and a picture sits inside a bubble frame with its time under it. The word Sent / Delivered /
@@ -29,7 +29,7 @@ import android.widget.TextView;
 final class BubbleStyle {
     static final int TIME_INSIDE = 0, GROUPED = 1;
     /** The names in the settings list, in the order of the style numbers. */
-    static final String[] NAMES = {"Default", "Minimal"};
+    static final String[] NAMES = {"Classic", "Minimal"};
     private static final String KEY = "bubble_style";
 
     /** Corner radius of every bubble corner, in dp. */
@@ -155,7 +155,7 @@ final class BubbleStyle {
     }
 
     /**
-     * The reaction chip of the Default style: a 26dp circle (a pill w/ more emoji or a count) in the tonal
+     * The reaction chip of the Classic style: a 26dp circle (a pill w/ more emoji or a count) in the tonal
      * secondary color, ringed in the chat background, hanging under the bubble's corner.
      */
     static void reaction(TextView chip) {
@@ -181,8 +181,8 @@ final class BubbleStyle {
     private static java.lang.ref.WeakReference<LinearLayout> shownPicker;
 
     /**
-     * The Message bubbles picker: two cards side by side, Default on the left and Minimal on the right, each
-     * showing a small chat in that style (Default left, Minimal right). Tapping a card picks it (in place, no page redraw).
+     * The Message bubbles picker: two cards side by side, Classic on the left and Minimal on the right, each
+     * showing a small chat in that style (Classic left, Minimal right). Tapping a card picks it (in place, no page redraw).
      * @param cx the activity
      * @return the picker, in a FrameLayout so the settings card styling leaves it alone
      */

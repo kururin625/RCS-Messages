@@ -1513,7 +1513,9 @@ public final class Main extends Activity implements Chat.Host {
         work.execute(() -> {
             String s4;
             try {
-                s4 = Info.text(ap);
+                // Messages (fork): the screen and its Copy all button get the same redaction as the bug report, so
+                // live RCS tokens and keys never show up or land on the clipboard
+                s4 = LogShare.redact(Info.text(ap));
             } catch (RuntimeException ex) {
                 s4 = "error reading the info: " + ex;
             }
@@ -1529,6 +1531,9 @@ public final class Main extends Activity implements Chat.Host {
         });
     }
 
+    /** Messages (fork): the SIM PLMN of Cape, whose entitlement server is upstream's built-in TS.43 test server. */
+    private static final String CAPE_PLMN = "314560";
+
     /**
      * Runs the carrier TS.43 sign-in once on one SIM and shows the raw result.
      * @param sub the subscription id
@@ -1540,7 +1545,20 @@ public final class Main extends Activity implements Chat.Host {
             SharedPreferences sp = prefs();
             String fk = Tel.ICCN + tl.msis;
             boolean had = sp.getBoolean(fk, false);
-            Ts43 t4 = new Ts43(new Http(), tl, RcsClient.ES, RcsClient.ERLM, RcsClient.EVER);
+            // Messages (fork): the test sends the SIM's IMSI and the IMEI to the entitlement server, so it only runs
+            // against the server this carrier names, or Cape's built-in one on a Cape SIM (the PLMN upstream's
+            // default server is for); any other carrier gets nothing sent
+            String es, realm, version;
+            try {
+                Mcfg mc = Mcfg.get(ap, tl);
+                es = !mc.es.isEmpty() ? mc.es : CAPE_PLMN.equals(tl.mnc) ? RcsClient.ES : "";
+                realm = mc.rlm.isEmpty() ? RcsClient.ERLM : mc.rlm;
+                version = mc.ev.isEmpty() ? RcsClient.EVER : mc.ev;
+            } catch (IOException ex) {
+                return "error reading the carrier settings: " + ex;
+            }
+            if (es.isEmpty()) return "This SIM's carrier has no TS.43 server, so nothing was sent";
+            Ts43 t4 = new Ts43(new Http(), tl, es, realm, version);
             try {
                 return "token " + t4.tmpTok() + ", steps " + t4.hist;
             } catch (IOException | SecurityException ex) {
@@ -3304,6 +3322,7 @@ public final class Main extends Activity implements Chat.Host {
         }
         int sub4 = nsub;
         String fwt4 = fwdText, fwu4 = fwdUri;
+        ArrayList<String> rest = new ArrayList<>(fwdq); // Messages (fork): the share's other files
         if ((fwt4 != null || fwu4 != null) && ns.size() > 1) {
             shareEach(ns, sub4, fwt4, fwu4, new ArrayList<>(fwdq));
             return;
@@ -3312,13 +3331,17 @@ public final class Main extends Activity implements Chat.Host {
             try {
                 long t = db.lnew(String.join(", ", ns), ns.toArray(new String[0]), false);
                 if (sub4 >= 0) db.ssb(t, sub4);
-                if (fwt4 != null || fwu4 != null) db.draft(t, fwt4 == null ? "" : fwt4, fwu4);
+                if (fwt4 != null || fwu4 != null) {
+                    db.draft(t, fwt4 == null ? "" : fwt4, fwu4);
+                    ShareQueue.put(db, t, fwu4, rest); // Messages (fork): they wait w/ this chat's draft
+                }
                 hd.post(() -> {
                     if (vw != NEW || isDestroyed()) return;
                     to.clear();
                     nsub = -1;
                     fwdText = null;
                     fwdUri = null;
+                    fwdq.clear();
                     chat(t);
                 });
             } catch (IllegalStateException | IllegalArgumentException | SecurityException | android.database.SQLException ex) {
@@ -3758,7 +3781,7 @@ public final class Main extends Activity implements Chat.Host {
                                 Motion.beforeThemeChange(this); // Messages (fork): fades instead of jumping
                                 recreate();
                             }));
-                    // Messages (fork): bubble style, picked from two side-by-side previews (Default | Minimal)
+                    // Messages (fork): bubble style, picked from two side-by-side previews (Classic | Minimal)
                     bd.addView(UiHelper.header(this, "Message bubbles"));
                     bd.addView(BubbleStyle.picker(this));
                     bd.addView(UiHelper.switchRow(this, "Bubble tails", You.tails(this), v -> {
@@ -5192,11 +5215,19 @@ public final class Main extends Activity implements Chat.Host {
     @Override
     public String send(long t, String text, String uri, String rq, String wi) {
         String r4 = RcsClient.send(getApplicationContext(), db, t, text, uri, rq, wi);
-        ArrayList<String> q4 = new ArrayList<>(fwdq);
-        fwdq.clear();
-        for (String u4 : q4) {
+        // Messages (fork): the other files of a share go out only after the share's first file went out of the chat it
+        // was shared to (see ShareQueue). When that send fails, they keep waiting w/ the draft for the next try.
+        if (!Later.held(r4)) return r4;
+        int bad = 0;
+        for (String u4 : ShareQueue.take(db, t, uri)) {
             RcsClient.p("share of many files: sending the queued file " + u4);
-            RcsClient.send(getApplicationContext(), db, t, "", u4, "", "");
+            if (!Later.held(RcsClient.send(getApplicationContext(), db, t, "", u4, "", ""))) bad++;
+        }
+        if (bad > 0) {
+            String tx = bad == 1 ? "1 shared file wasn't sent" : bad + " shared files weren't sent";
+            hd.post(() -> {
+                if (!isDestroyed()) notice(tx);
+            });
         }
         return r4;
     }

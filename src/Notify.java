@@ -820,23 +820,24 @@ final class Notify {
      * Loads the contact photo of a sender, or draws the plain avatar when the sender has none.
      * @param cx     any context
      * @param sender the sender address
-     * @return the icon, the plain avatar w/o READ_CONTACTS
-     * @throws IllegalStateException when the photo uri does not open or does not decode
+     * @return the icon, the plain avatar w/o READ_CONTACTS or when the photo doesn't open
      */
     private static Icon face(Context cx, String sender) {
-        Uri u4 = cok(cx) ? Contacts.photo(cx, sender) : null;
-        if (u4 == null) {
-            return You.contactIcon(cx, cok(cx) ? Contacts.name(cx, sender) : null, sender, null);
-        }
-        try (InputStream in4 = cx.getContentResolver().openInputStream(u4)) {
-            Bitmap bm = BitmapFactory.decodeStream(in4);
-            if (bm == null) {
-                throw new IllegalStateException("contact photo does not decode: " + u4);
+        if (cok(cx)) {
+            // Messages (fork): a photo that won't open (a missing or broken file) must not crash the app when that
+            // person texts: the small photo is next, then the letter avatar
+            for (Uri u4 : new Uri[]{Contacts.photo(cx, sender), Contacts.thumb(cx, sender)}) {
+                if (u4 == null) continue;
+                try (InputStream in4 = cx.getContentResolver().openInputStream(u4)) {
+                    Bitmap bm = BitmapFactory.decodeStream(in4);
+                    if (bm != null) return You.contactIcon(cx, null, sender, bm);
+                    RcsClient.p("notify: contact photo " + u4 + " doesn't decode");
+                } catch (IOException | RuntimeException e4) {
+                    RcsClient.p("notify: contact photo " + u4 + " doesn't open: " + e4);
+                }
             }
-            return You.contactIcon(cx, null, sender, bm);
-        } catch (IOException e4) {
-            throw new IllegalStateException("contact photo does not open: " + u4, e4);
         }
+        return You.contactIcon(cx, cok(cx) ? Contacts.name(cx, sender) : null, sender, null);
     }
 
     /**

@@ -978,7 +978,7 @@ final class You {
                 ? ((android.view.ViewGroup) w).getChildAt(0) : w;
         Drawable d = b.getBackground();
         if (!(d instanceof UiHelper.Box)) return;
-        // Messages (fork): Default-style bubbles have smaller corners than Minimal ones
+        // Messages (fork): Classic-style bubbles have smaller corners than Minimal ones
         tailOn(b, mine, BubbleStyle.timeInside(b.getContext()) ? BubbleStyle.RADIUS : 24);
     }
 
@@ -2302,7 +2302,7 @@ final class You {
     }
 
     /**
-     * Messages (fork): the same receipt marks in any color and size, e.g. inside a bubble (Default bubble style).
+     * Messages (fork): the same receipt marks in any color and size, e.g. inside a bubble (Classic bubble style).
      * @param cx     any context
      * @param state  1 sent, 2 delivered, 3 read
      * @param color  the marks' color

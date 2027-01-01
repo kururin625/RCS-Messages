@@ -291,6 +291,23 @@ final class Http {
     }
 
     /**
+     * Messages (fork): a header name or value w/ its line breaks and other control characters turned into spaces.
+     * @param s the text, or null
+     * @return the text on one line, null for null (the request then says "null" as it always did)
+     */
+    static String oneLine(String s) {
+        if (s == null) return null;
+        StringBuilder out = null;
+        for (int k = 0; k < s.length(); k++) {
+            char ch = s.charAt(k);
+            boolean bad = ch < ' ' && ch != '\t' || ch == 0x7f;
+            if (bad && out == null) out = new StringBuilder(s.length()).append(s, 0, k);
+            if (out != null) out.append(bad ? ' ' : ch);
+        }
+        return out == null ? s : out.toString();
+    }
+
+    /**
      * Sends a request and reads the response, storing any cookies it sets.
      * @param str           the method
      * @param str2          the url
@@ -357,7 +374,9 @@ final class Http {
             sb.append("Connection: close\r\n");
             if (linkedHashMap != null) {
                 for (Map.Entry<String, String> entry : linkedHashMap.entrySet()) {
-                    sb.append(entry.getKey()).append(": ").append(entry.getValue()).append("\r\n");
+                    // Messages (fork): a line break in a header (e.g. from a shared file's name) could add lines to
+                    // the request, so each header stays on its own line
+                    sb.append(oneLine(entry.getKey())).append(": ").append(oneLine(entry.getValue())).append("\r\n");
                 }
             }
             if (!this.jar.isEmpty() && (linkedHashMap == null || !linkedHashMap.containsKey("Cookie"))) {

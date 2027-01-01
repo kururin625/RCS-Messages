@@ -2741,11 +2741,41 @@ final class Db extends SQLiteOpenHelper {
                 continue; // Messages (fork): never purge a chat over an old typing choice stored under "tr:"
             }
             long t4 = Long.parseLong(e4.getKey().substring(3));
+            // Messages (fork): a message newer than the trash time brought the chat back to the inbox, so it isn't
+            // in the trash anymore: take the trash mark off instead of deleting the chat and its new messages
+            if (newestMessage(t4) > RcsClient.pl(e4.getValue(), 0L)) {
+                del("tr:" + t4);
+                RcsClient.p("trash: chat " + t4 + " got a newer message, so it left the trash instead of being deleted");
+                continue;
+            }
             tdel(t4);
             del("tr:" + t4);
             n4++;
         }
         return n4;
+    }
+
+    /**
+     * Messages (fork): the time of a chat's newest message, from its provider threads and its local messages.
+     * @param t4 the chat id
+     * @return epoch ms, 0 when the chat has no message
+     */
+    private long newestMessage(long t4) {
+        long newest = 0;
+        for (long px : mapped(t4)) {
+            if (px < 0) continue; // a local chat id, not a provider thread
+            try (Cursor c4 = cx.getContentResolver().query(CV, new String[]{"date"}, "_id=?",
+                    new String[]{Long.toString(px)}, null)) {
+                if (c4 != null && c4.moveToFirst()) newest = Math.max(newest, c4.getLong(0));
+            }
+        }
+        if (loc(t4)) {
+            try (Cursor c4 = getReadableDatabase().rawQuery("SELECT max(ts) FROM local_msg WHERE tid=?",
+                    new String[]{Long.toString(t4)})) {
+                if (c4.moveToFirst() && !c4.isNull(0)) newest = Math.max(newest, c4.getLong(0));
+            }
+        }
+        return newest;
     }
 
     /**
@@ -2788,12 +2818,25 @@ final class Db extends SQLiteOpenHelper {
             n4 = getWritableDatabase().delete("local_msg", "rowid=?", new String[]{Long.toString(id)});
         }
         SQLiteDatabase d4 = getWritableDatabase();
-        d4.delete("kv", "k IN (?,?,?,?,?,?,?) OR (k LIKE 'x:%' AND v=?)", new String[]{key,
-                "w:" + key, "rp:" + key, "rpw:" + key, "rx:" + key, "mo:" + key,
-                key.startsWith("m:") ? "t:" + id : key.startsWith("n:") ? "t:n" + id : key, key});
-        d4.delete("react", "rk=?", new String[]{key});
+        forgetMessage(d4, key);
+        d4.delete("kv", "k>='x:' AND k<'x;' AND v=?", new String[]{key});
         fire();
         return n4;
+    }
+
+    /**
+     * Messages (fork): deletes the marks (hidden, wire id, reply, reaction target, type, send state) and reactions of
+     * one message. Android can give a deleted message's id to a new message, which would otherwise pick these up.
+     * The x: rows that link wire ids to the message are left to the caller (a chat deletes them in one pass).
+     * @param d4  the writable database
+     * @param key the row key: m: and the SMS id, n: and the MMS id, or l: and the local rowid
+     */
+    private static void forgetMessage(SQLiteDatabase d4, String key) {
+        String id = key.substring(2);
+        d4.delete("kv", "k IN (?,?,?,?,?,?,?)", new String[]{key,
+                "w:" + key, "rp:" + key, "rpw:" + key, "rx:" + key, "mo:" + key,
+                key.startsWith("m:") ? "t:" + id : key.startsWith("n:") ? "t:n" + id : key});
+        d4.delete("react", "rk=?", new String[]{key});
     }
 
     /**
@@ -2809,6 +2852,7 @@ final class Db extends SQLiteOpenHelper {
         ArrayList<Long> ts = mapped(t4);
         int n4 = 0;
         // Messages (fork): the app's own copies of the chat's files go with the chat
+        java.util.HashSet<String> rows = new java.util.HashSet<>(); // Messages (fork): every message key, to forget its marks below
         for (long px : ts) {
             try (Cursor c4 = cx.getContentResolver().query(MM, new String[]{"_id"}, "thread_id=?",
                     new String[]{Long.toString(px)}, null)) {
@@ -2816,7 +2860,18 @@ final class Db extends SQLiteOpenHelper {
                     String key = "n:" + c4.getLong(0);
                     dropFile(key);
                     ks.add(key);
+                    rows.add(key);
                 }
+            }
+            try (Cursor c4 = cx.getContentResolver().query(Telephony.Sms.CONTENT_URI, new String[]{"_id"}, "thread_id=?",
+                    new String[]{Long.toString(px)}, null)) {
+                while (c4 != null && c4.moveToNext()) rows.add("m:" + c4.getLong(0));
+            }
+        }
+        if (l4) {
+            try (Cursor c4 = getReadableDatabase().rawQuery("SELECT rowid FROM local_msg WHERE tid=?",
+                    new String[]{Long.toString(t4)})) {
+                while (c4.moveToNext()) rows.add("l:" + c4.getLong(0));
             }
         }
         for (long px : ts) {
@@ -2828,12 +2883,16 @@ final class Db extends SQLiteOpenHelper {
         if (l4) n4 += d4.delete("local_msg", "tid=?", new String[]{Long.toString(t4)});
         for (long x : ts) {
             for (String pf : new String[]{"lc:", "ad:", "pr:", "md:", "fp:", "nm:", "se:", "sb:", "rq:", "dr:", "du:",
-                    "mu:", "rg:", "gp:", "vc:", "rgl:", "ur:", "pn:", "ar:", "tr:", "tyr:", "mp:", "rdf:", "fpl:"}) ks.add(pf + x);
+                    "mu:", "rg:", "gp:", "vc:", "rgl:", "ur:", "pn:", "ar:", "tr:", "tyr:", "mp:", "rdf:", "fpl:", ShareQueue.KEY}) ks.add(pf + x);
         }
         d4.beginTransaction();
         try {
             for (String k4 : ks) d4.delete("kv", "k=?", new String[]{k4});
             d4.delete("kv", "k>=? AND k<?", new String[]{"rgi:" + t4 + ":", "rgi:" + t4 + ";"});
+            for (String row : rows) forgetMessage(d4, row); // Messages (fork): reactions and marks go too
+            for (java.util.Map.Entry<String, String> link : kvm("x:").entrySet()) {
+                if (rows.contains(link.getValue())) d4.delete("kv", "k=?", new String[]{link.getKey()});
+            }
             d4.setTransactionSuccessful();
         } finally {
             d4.endTransaction();

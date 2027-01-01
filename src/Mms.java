@@ -557,11 +557,12 @@ final class Mms {
 
     /**
      * Maps an IANA MIBenum charset number to a Java charset.
-     * Supports 0 (any, read as UTF-8), 3, 4, 106, 1000, 1013, 1014 and 1015.
+     * Supports 0 (any, read as UTF-8), 3, 4, 106, 1000, 1013, 1014 and 1015, plus (Messages fork) the other common
+     * MMS charsets by name; any other number reads as UTF-8.
      *
      * @param n4 MIBenum number
      * @return the charset
-     * @throws IOException when the number has no mapping
+     * @throws IOException never since the fork's fallback; kept so the callers stay unchanged
      */
     static Charset chs(int n4) throws IOException {
         switch (n4) {
@@ -580,9 +581,33 @@ final class Mms {
             case 1015:
                 return StandardCharsets.UTF_16;
             default:
-                throw new IOException("charset " + n4 + " has no mapping");
+                // Messages (fork): the other common MIBenum numbers by name, and UTF-8 for anything else, so an
+                // MMS in an unusual encoding still saves (with odd characters at worst) instead of getting lost
+                String name = MIB_NAMES.get(n4);
+                if (name != null) {
+                    try {
+                        return Charset.forName(name);
+                    } catch (IllegalArgumentException ex) {
+                        // this phone doesn't have that charset, fall through to UTF-8
+                    }
+                }
+                RcsClient.p("mms: charset " + n4 + " has no mapping, reading it as UTF-8");
+                return StandardCharsets.UTF_8;
         }
     }
+
+    /** Messages (fork): IANA MIBenum numbers of the charsets MMS often uses, beyond the ones {@link #chs} knows. */
+    private static final java.util.Map<Integer, String> MIB_NAMES = java.util.Map.ofEntries(
+            java.util.Map.entry(5, "ISO-8859-2"), java.util.Map.entry(6, "ISO-8859-3"), java.util.Map.entry(7, "ISO-8859-4"),
+            java.util.Map.entry(8, "ISO-8859-5"), java.util.Map.entry(9, "ISO-8859-6"), java.util.Map.entry(10, "ISO-8859-7"),
+            java.util.Map.entry(11, "ISO-8859-8"), java.util.Map.entry(12, "ISO-8859-9"), java.util.Map.entry(17, "Shift_JIS"),
+            java.util.Map.entry(18, "EUC-JP"), java.util.Map.entry(38, "EUC-KR"), java.util.Map.entry(39, "ISO-2022-JP"),
+            java.util.Map.entry(109, "ISO-8859-13"), java.util.Map.entry(111, "ISO-8859-15"), java.util.Map.entry(113, "GBK"),
+            java.util.Map.entry(114, "GB18030"), java.util.Map.entry(2025, "GB2312"), java.util.Map.entry(2026, "Big5"),
+            java.util.Map.entry(2084, "KOI8-R"), java.util.Map.entry(2250, "windows-1250"), java.util.Map.entry(2251, "windows-1251"),
+            java.util.Map.entry(2252, "windows-1252"), java.util.Map.entry(2253, "windows-1253"), java.util.Map.entry(2254, "windows-1254"),
+            java.util.Map.entry(2255, "windows-1255"), java.util.Map.entry(2256, "windows-1256"), java.util.Map.entry(2257, "windows-1257"),
+            java.util.Map.entry(2258, "windows-1258"));
 
     /**
      * Reads an encoded-string-value: blank, a plain text-string, or value-length with charset and text.

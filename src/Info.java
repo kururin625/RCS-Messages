@@ -231,7 +231,8 @@ final class Info {
             Process pr = new ProcessBuilder("logcat", "-d", "-v", "threadtime").redirectErrorStream(true).start();
             java.io.ByteArrayOutputStream lc = new java.io.ByteArrayOutputStream();
             try (InputStream in = pr.getInputStream()) {
-                in.transferTo(lc);
+                byte[] buf = new byte[8192]; // Messages (fork): InputStream.transferTo is Android 13+
+                for (int n; (n = in.read(buf)) > 0; ) lc.write(buf, 0, n);
             }
             put(zo, "logcat.txt", LogShare.redact(lc.toString("UTF-8")));
             put(zo, "app.log", LogShare.redact(LogShare.text(LOG)));
@@ -327,8 +328,7 @@ final class Info {
                 sb.append('\n');
             }
         }
-        sb.append("op android:use_icc_auth_with_device_identifier ").append(ao.unsafeCheckOpNoThrow(
-                "android:use_icc_auth_with_device_identifier", uid, cx.getPackageName())).append('\n');
+        sb.append("op android:use_icc_auth_with_device_identifier ").append(RcsKeep.iccMode(cx)).append('\n');
         return sb.toString();
     }
 

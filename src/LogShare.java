@@ -131,6 +131,21 @@ final class LogShare {
         return new String(b, from, n - from, StandardCharsets.UTF_8);
     }
 
+
+    /**
+     * Messages (fork): Matcher.replaceAll(Function) without it (that method is Android 14+, so sharing the log or a
+     * bug report crashed on Android 11 to 13). Same result: each match is replaced by what the function gives,
+     * read as a replacement string.
+     * @param m the matcher over the text
+     * @param f the replacement for one match
+     * @return the text w/ every match replaced
+     */
+    private static String replaceEach(Matcher m, java.util.function.Function<java.util.regex.MatchResult, String> f) {
+        StringBuffer out = new StringBuffer();
+        while (m.find()) m.appendReplacement(out, f.apply(m));
+        m.appendTail(out);
+        return out.toString();
+    }
     /**
      * Removes private data from log text.
      * @param s the text
@@ -230,11 +245,11 @@ final class LogShare {
         }
         String s = ln;
         s = parms(s);
-        s = KV.matcher(s).replaceAll(m -> Matcher.quoteReplacement(m.group(1) + m.group(2) + "[removed]"));
+        s = replaceEach(KV.matcher(s), m -> Matcher.quoteReplacement(m.group(1) + m.group(2) + "[removed]"));
         s = TELURI.matcher(s).replaceAll("tel:[number]");
-        s = USER.matcher(s).replaceAll(m -> Matcher.quoteReplacement((m.group(1) == null ? "" : m.group(1))
+        s = replaceEach(USER.matcher(s), m -> Matcher.quoteReplacement((m.group(1) == null ? "" : m.group(1))
                 + mask(m.group(2)) + "@" + m.group(3)));
-        s = LONG.matcher(s).replaceAll(m -> {
+        s = replaceEach(LONG.matcher(s), m -> {
             String v = m.group();
             boolean dg = false, al = false;
             for (int k = 0; k < v.length(); k++) {
@@ -245,7 +260,7 @@ final class LogShare {
             return dg && al ? Matcher.quoteReplacement("[" + v.length() + " chars removed]") : Matcher.quoteReplacement(v);
         });
         s = IP6.matcher(s).replaceAll("[ipv6]");
-        s = IP4.matcher(s).replaceAll(m -> {
+        s = replaceEach(IP4.matcher(s), m -> {
             int a = Integer.parseInt(m.group(1));
             boolean lan = a == 10 || a == 127 || a == 192 && "168".equals(m.group(2))
                     || a == 172 && Integer.parseInt(m.group(2)) >= 16 && Integer.parseInt(m.group(2)) < 32;
@@ -256,7 +271,7 @@ final class LogShare {
 
     /** Masks phone numbers and long ids. */
     private static String tel(String s) {
-        return TEL.matcher(s).replaceAll(m -> {
+        return replaceEach(TEL.matcher(s), m -> {
             String v = m.group();
             int dg = 0;
             for (int k = 0; k < v.length(); k++) if (Character.isDigit(v.charAt(k))) dg++;
@@ -269,7 +284,7 @@ final class LogShare {
 
     /** Masks the values of carrier config parameters, except plainly technical ones. */
     private static String parms(String s) {
-        return PARM.matcher(s).replaceAll(m -> {
+        return replaceEach(PARM.matcher(s), m -> {
             String nm = m.group(2).toLowerCase(java.util.Locale.ROOT);
             for (String ok : SAFE_PARM) {
                 if (nm.contains(ok) && !nm.contains("user") && !nm.contains("token") && !nm.contains("pass")) {

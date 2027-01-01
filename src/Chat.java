@@ -2462,7 +2462,7 @@ final class Chat {
             bd.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
             int bh = bd.getMeasuredHeight();
             if (You.on && BubbleStyle.timeInside(ac)) {
-                // Messages (fork): Default bubble style: a small round chip hangs under the bubble's sender-side corner
+                // Messages (fork): Classic bubble style: a small round chip hangs under the bubble's sender-side corner
                 BubbleStyle.reaction(bd);
                 bd.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
                 bh = bd.getMeasuredHeight();
@@ -2721,7 +2721,7 @@ final class Chat {
         return cl;
     }
 
-    /** Messages (fork): the time line inside a bubble (Default bubble style): lock, time, check marks. */
+    /** Messages (fork): the time line inside a bubble (Classic bubble style): lock, time, check marks. */
     private View insideTime(Msg mg, int ink, int fill) {
         return BubbleStyle.timeLine(ac, time(mg.ts), mg.xp == Db.WMLS || mg.xp == Db.WETF, insideChecks(mg), ink, fill);
     }
@@ -2928,7 +2928,7 @@ final class Chat {
             tt.setText(sl);
             rw.setGravity(Gravity.CENTER_VERTICAL);
             rw.addView(tt);
-            if (!BubbleStyle.timeInside(ac)) { // Messages (fork): Default-style bubbles carry their own check marks
+            if (!BubbleStyle.timeInside(ac)) { // Messages (fork): Classic-style bubbles carry their own check marks
                 View marks = You.receipt(ac, receipt); // the word, then the check marks on its right
                 ((LinearLayout.LayoutParams) marks.getLayoutParams()).setMarginStart(You.dp(ac, 4));
                 rw.addView(marks);
@@ -4478,7 +4478,8 @@ final class Chat {
     /** Starts a voice recording, AAC in an m4a file under files/shared/voice. */
     private void record() {
         if (rec != null || !on) return;
-        MediaRecorder mr = new MediaRecorder(ac);
+        // Messages (fork): MediaRecorder(Context) is Android 12+, Android 11 crashed on voice recording
+        MediaRecorder mr = Build.VERSION.SDK_INT >= 31 ? new MediaRecorder(ac) : new MediaRecorder();
         try {
             recFile = Shared.make(ac, "voice", "m4a");
             mr.setAudioSource(MediaRecorder.AudioSource.MIC);
@@ -4722,6 +4723,8 @@ final class Chat {
     private void schedule(long ms) {
         try {
             Later.add(ac, tid, ms, field.getText().toString().trim(), attach);
+            // Messages (fork): the other files of a share get scheduled w/ its first one, in order
+            for (String us : ShareQueue.take(Db.one(ac), tid, attach)) Later.add(ac, tid, ++ms, "", us);
         } catch (SecurityException | IllegalStateException ex) {
             host.notice("Not scheduled: " + ex.getMessage());
             return;

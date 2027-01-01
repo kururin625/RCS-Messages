@@ -164,6 +164,7 @@ final class Later {
      */
     static void cancel(Context cx, long id) {
         cx.getSystemService(AlarmManager.class).cancel(pending(cx, id));
+        SENDING.remove(id);
         if (!prefs(cx).edit().remove("i" + id).remove("f" + id).remove("w" + id).commit()) {
             throw new IllegalStateException("error deleting scheduled message " + id + ": commit failed");
         }
@@ -182,7 +183,39 @@ final class Later {
         if (!sp.edit().putBoolean("f" + id, true).commit()) {
             throw new IllegalStateException("error saving the send state of scheduled message " + id + ": commit failed");
         }
+        SENDING.add(id); // Messages (fork): see clearStale
         return true;
+    }
+
+    /** Messages (fork): the items this process is sending right now (from a job, or from Send now in the chat). */
+    static final java.util.Set<Long> SENDING = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /**
+     * Messages (fork): clears the sending mark of items whose send job is gone, e.g. after a force stop killed the
+     * app mid-send (Android drops the app's jobs then). Before, such an item stayed marked and never went out until
+     * a reboot. An item w/ a job still waiting or running keeps its mark, so nothing is sent twice.
+     * @param ap the app context
+     */
+    private static void clearStale(Context ap) {
+        java.util.Set<Long> queued = new java.util.HashSet<>();
+        for (JobInfo ji : ap.getSystemService(JobScheduler.class).getAllPendingJobs()) {
+            if (ji.getId() >= JOBL && ji.getId() < JOBL + JOBS) queued.add(ji.getExtras().getLong("id", -1L));
+        }
+        SharedPreferences sp = prefs(ap);
+        SharedPreferences.Editor ed = sp.edit();
+        for (String k4 : sp.getAll().keySet()) {
+            if (!k4.startsWith("f")) continue;
+            long id;
+            try {
+                id = Long.parseLong(k4.substring(1));
+            } catch (NumberFormatException ex) {
+                continue;
+            }
+            if (queued.contains(id) || SENDING.contains(id)) continue;
+            RcsClient.p("later: item " + id + " was marked as sending but has no send job, it goes out again");
+            ed.remove(k4);
+        }
+        ed.apply();
     }
 
     /**
@@ -191,6 +224,7 @@ final class Later {
      * @param id the item id
      */
     static void free(Context cx, long id) {
+        SENDING.remove(id);
         prefs(cx).edit().remove("f" + id).apply();
     }
 
@@ -223,6 +257,7 @@ final class Later {
     static void rearm(Context cx) {
         Context ap = cx.getApplicationContext();
         long now = System.currentTimeMillis();
+        clearStale(ap);
         for (Item it : items(ap, -1)) {
             try {
                 arm(ap, it.id, Math.max(it.when, now));
@@ -287,6 +322,7 @@ final class Later {
                 free(ap, id);
                 return false;
             }
+            SENDING.add(id); // Messages (fork): see clearStale
             Chat.WORK.execute(() -> {
                 try {
                     String res = RcsClient.send(ap, Db.one(ap), it.thread, it.text, it.uri, "", wid(ap, it.id));
@@ -298,6 +334,7 @@ final class Later {
                     free(ap, it.id);
                     Notify.failed(ap, it.thread, e4.toString());
                 } finally {
+                    SENDING.remove(id);
                     jobFinished(pr, false);
                 }
             });
