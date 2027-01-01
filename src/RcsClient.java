@@ -3443,6 +3443,7 @@ public class RcsClient {
         String fu = null, fm = null;
         byte[] mfb = null; // Messages (fork): the <mls-file> MLS message of a decrypted encrypted file, for its receipt
         String mfe = null;
+        String held = null; // Messages (fork): the link of a file that waits for a tap (see HeldFile)
         if (tx.isEmpty() && wt == Db.WRCS) {
             String fd = RcsFt.doc(pb);
             if (!fd.isEmpty()) {
@@ -3452,6 +3453,7 @@ public class RcsClient {
                     tx = "A file was sent, but the message had no download link.";
                 } else {
                     try {
+                        boolean waits = HeldFile.waits(cx, ad);
                         String mf = RcsFt.encrypted(fi.type) ? Tgm.xtag(fd, "mls-file") : null;
                         if (mf != null && !mf.isEmpty()) {
                             // Messages (fork): an end-to-end encrypted file (RCC.16): <mls-file> is an MLS message w/
@@ -3467,6 +3469,12 @@ public class RcsClient {
                                 mfe = era;
                                 byte[] sec = MlsIn.fileInfo(cx, db, g4.msis(), id, ad, mlm, era, eau);
                                 MlsMedia.FileInfo inf = RcsFt.info(sec);
+                                if (waits) {
+                                    if (inf.file == null) throw new IllegalArgumentException("the file key payload names no file");
+                                    held = HeldFile.pack(g4.msis(), fi, inf.file.contentType, sec);
+                                    tx = HeldFile.note(inf.file.contentType, fi.size);
+                                    wt = Db.WMLS;
+                                } else {
                                 RcsFt.Got gf = RcsFt.open(cx, fi, inf.file, tk);
                                 fu = gf.uri;
                                 fm = gf.type;
@@ -3474,11 +3482,17 @@ public class RcsClient {
                                 db.del("ftn:" + id);
                                 db.del("fk:" + id); // the file keys are only needed until the file is open
                                 p("ft: " + id + " from " + ad + ", encrypted " + fm + " received and decrypted");
+                                }
                             } catch (java.security.GeneralSecurityException | IllegalArgumentException | IllegalStateException e7) {
                                 err("ft: couldn't open the encrypted file " + id, e7);
                                 db.del("fk:" + id);
                                 tx = "Encrypted picture or file that Messages couldn't open. Ask them to send it again.";
                             }
+                        } else if (waits && !RcsFt.encrypted(fi.type)) {
+                            held = HeldFile.pack(g4.msis(), fi, fi.type, null);
+                            tx = HeldFile.note(fi.type, fi.size);
+                        } else if (waits) {
+                            tx = "Encrypted picture or file. Messages can't open these yet."; // no keys came w/ it
                         } else {
                         RcsFt.Got gf = RcsFt.fetch(cx, fi, tk);
                         fu = gf.uri;
@@ -3494,7 +3508,7 @@ public class RcsClient {
                             tx = "Encrypted picture or file. Messages can't open these yet.";
                         }
                         }
-                    } catch (IOException | RuntimeException e4) {
+                    } catch (IOException | RuntimeException | java.security.GeneralSecurityException e4) {
                         int n = (int) pl(db.gv("ftn:" + id), 0L) + 1;
                         err("ft: download " + n + " of 3 failed for " + id + " from " + ad, e4);
                         if (n < 3) {
@@ -3517,6 +3531,12 @@ public class RcsClient {
         }
         long ts = System.currentTimeMillis();
         String key = db.add(th, 0, tx, ts, wt, 0, fu, fm, ad);
+        if (held != null) {
+            db.sv(HeldFile.KEY + key, held);
+            db.del("fk:" + id); // the keys are in the held entry now
+            db.del("ftn:" + id);
+            p("ft: " + id + " from " + ad + ", who isn't a contact, waits for a tap as " + key);
+        }
         db.lnk(id, key);
         // Messages (fork): a reaction that came only as its text (an iPhone's "Reacted 😹 to ...") goes on the
         // quoted message and its text row is hidden, the same as an SMS reaction

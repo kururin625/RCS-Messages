@@ -124,7 +124,7 @@ final class MmsOut {
         if (mt.startsWith("image/") && !mt.equals("image/gif")) return imgp(cx, ur, mt, nm, bud, cfg);
         byte[] b4 = rdup(rc, ur, lim);
         if (b4 == null) throw new IOException("File exceeds the carrier limit of " + lim + " bytes.");
-        return Mms.fil(mt, nm, b4, 1);
+        return Mms.fil(mt, nm, LocationData.forSending(cx, b4), 1); // Messages (fork): w/o the place it was taken
     }
 
     /**
@@ -175,7 +175,7 @@ final class MmsOut {
             if (op.outWidth > 0 && op.outWidth <= (sw ? hl : wl) && op.outHeight <= (sw ? wl : hl)) {
                 RcsClient.p("mms image " + nm + " already sized, " + op.outWidth + "x" + op.outHeight + ", "
                         + raw.length + " bytes");
-                return Mms.fil(mt, nm, raw, 1);
+                return Mms.fil(mt, nm, LocationData.forSending(cx, raw), 1); // Messages (fork)
             }
         }
         boolean big = ib > 10000000;

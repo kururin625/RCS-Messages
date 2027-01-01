@@ -1863,6 +1863,39 @@ final class Db extends SQLiteOpenHelper {
     }
 
     /**
+     * Messages (fork): puts a file that was downloaded later into its received RCS message, in place of the text that
+     * stood in for it.
+     * @param key the row key (n: and the MMS id)
+     * @param ur  the file's uri
+     * @param mt  the file's type
+     * @return false when the message is gone
+     * @throws IOException when the file doesn't read or the provider refuses it
+     */
+    boolean putFile(String key, String ur, String mt) throws IOException {
+        long id = Long.parseLong(key.substring(2));
+        android.content.ContentResolver cr = cx.getContentResolver();
+        Uri row = ContentUris.withAppendedId(MM, id), parts = Uri.parse("content://mms/" + id + "/part");
+        if (kth(key) < 0) return false;
+        ArrayList<Long> notes = new ArrayList<>();
+        try (Cursor c4 = cr.query(parts, new String[]{"_id", "ct"}, null, null, null)) {
+            while (c4 != null && c4.moveToNext()) if ("text/plain".equals(c4.getString(1))) notes.add(c4.getLong(0));
+        }
+        Uri fu = Uri.parse(ur);
+        String fn = fu.getLastPathSegment();
+        Mms.ptw(cr, parts, Mms.fil(mt, fn == null ? "file" : fn, RcsClient.rdu(cx, fu), 1), sbi(kth(key)));
+        for (long note : notes) cr.delete(Uri.parse("content://mms/part/" + note), null, null);
+        ContentValues v4 = new ContentValues();
+        v4.put("text_only", 0);
+        cr.update(row, v4, null, null);
+        String[] mv = gv(key).split(",", 4);
+        sv(key, mv[0] + "," + (mv.length > 1 ? mv[1] : "0") + "," + ur + (mv.length > 3 ? "," + mv[3] : ""));
+        sv("t:n" + id, mt);
+        del(HeldFile.KEY + key);
+        fire();
+        return true;
+    }
+
+    /**
      * Gets the thread of a stored row.
      * @param key the row key: m: and the SMS id, n: and the MMS id, or l: and the local rowid
      * @return the thread id, or -1 when the row is gone
@@ -2833,7 +2866,7 @@ final class Db extends SQLiteOpenHelper {
      */
     private static void forgetMessage(SQLiteDatabase d4, String key) {
         String id = key.substring(2);
-        d4.delete("kv", "k IN (?,?,?,?,?,?,?)", new String[]{key,
+        d4.delete("kv", "k IN (?,?,?,?,?,?,?,?)", new String[]{key, HeldFile.KEY + key,
                 "w:" + key, "rp:" + key, "rpw:" + key, "rx:" + key, "mo:" + key,
                 key.startsWith("m:") ? "t:" + id : key.startsWith("n:") ? "t:n" + id : key});
         d4.delete("react", "rk=?", new String[]{key});

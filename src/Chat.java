@@ -1488,6 +1488,7 @@ final class Chat {
             if (nb != null) jcnt(pg, nb);
         }
         pg.lat = Later.items(ac, tid);
+        for (String k4 : Db.one(ac).kvm(HeldFile.KEY).keySet()) pg.held.add(k4.substring(HeldFile.KEY.length())); // Messages (fork)
         pg.title = host.title(tid);
         pg.hint = host.hint(tid);
         if (group) {
@@ -1609,6 +1610,7 @@ final class Chat {
         late.addAll(pg.late);
         late.retainAll(keys.keySet());
         msgs.clear();
+        heldKeys = pg.held;
         lastMine = "";
         ttl = pg.title;
         hnt = pg.hint;
@@ -1894,6 +1896,7 @@ final class Chat {
                 cmsg.mine, cmsg.unread, cmsg.body, cmsg.uri, cmsg.wire, cmsg.sender, cmsg.rp, cmsg.ts, cmsg.xp, cmsg.st,
                 new ArrayList<>(cmsg.rc.entrySet()), group && !cmsg.mine && (head || tail) ? who(cmsg) : null,
                 qmsg == null ? null : who(qmsg), qmsg == null ? null : preview(qmsg), mrow ? time(cmsg.ts) : null,
+                held(cmsg), HeldFile.LOADING.contains(cmsg.key), // Messages (fork)
                 abad.contains(cmsg.uri) ? new Object() : null, host.starred(cmsg.key), cmsg.mine ? tdx() : -1);
     }
 
@@ -2670,6 +2673,16 @@ final class Chat {
             tc = tb[td][2];
         }
         boolean ns = mg.body.isEmpty() && mg.uri == null;
+        if (held(mg)) { // Messages (fork): a file that waits for a tap
+            View hv = HeldFile.view(ac, mg.body, HeldFile.LOADING.contains(mg.key), tc);
+            Drawable face = UiHelper.bubble(ac, "", fl, lt, 200 * unit, tc, 2).getBackground();
+            if (BubbleStyle.timeInside(ac)) return BubbleStyle.mediaBubble(ac, face, hv, null, insideTime(mg, tc, fl));
+            LinearLayout hl = UiHelper.column(ac);
+            hl.setBackground(face);
+            hl.setPadding(0, 0, 0, You.dp(ac, 4));
+            hl.addView(hv, new LinearLayout.LayoutParams(-2, -2));
+            return hl;
+        }
         TextView tv = UiHelper.bubble(ac, ns ? NOSHOW : mg.body, fl, lt, 200 * unit, tc,
                 mg.mine ? 1 : 2);
         if (ns && !mg.mine) tv.setTextColor(UiHelper.DIM);
@@ -2720,6 +2733,14 @@ final class Chat {
         }
         return cl;
     }
+
+    /** Messages (fork): true for a received file that waits for a tap (see HeldFile). */
+    private boolean held(Msg mg) {
+        return !mg.mine && mg.uri == null && heldKeys.contains(mg.key);
+    }
+
+    /** Messages (fork): the keys of the messages whose file waits for a tap, as of the last read of the chat. */
+    private java.util.Set<String> heldKeys = Collections.emptySet();
 
     /** Messages (fork): the time line inside a bubble (Classic bubble style): lock, time, check marks. */
     private View insideTime(Msg mg, int ink, int fill) {
@@ -3130,6 +3151,15 @@ final class Chat {
         }
         if (slow(mg)) {
             fall(mg);
+            return;
+        }
+        if (held(mg)) { // Messages (fork): downloads the file now
+            HeldFile.download(ac, mg.key, er -> {
+                if (!on) return;
+                if (er != null) host.notice(er);
+                refresh();
+            });
+            refresh();
             return;
         }
         if (mg.uri == null || sticker(ac, mg.uri)) return;
@@ -5265,6 +5295,7 @@ final class Chat {
         final Map<String, Msg> refs = new HashMap<>();
         final Set<String> late = new HashSet<>();
         List<Later.Item> lat;
+        final java.util.Set<String> held = new java.util.HashSet<>(); // Messages (fork): see heldKeys
         /** Messages (fork): the group's events and their sentences, in the same order. */
         List<GroupChat.Event> groupEvents = new ArrayList<>();
         List<String> groupEventSentences = new ArrayList<>();

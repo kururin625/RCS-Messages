@@ -550,7 +550,7 @@ final class RcsAuto {
             String mt = type(cx,ur);
             byte[] fb;
             try {
-                fb = RcsClient.rdu(cx,u);
+                fb = LocationData.forSending(cx,RcsClient.rdu(cx,u)); // Messages (fork): w/o the place it was taken
             } catch (IOException ex) {
                 throw new IllegalStateException("error reading " + ur + ": " + ex.getMessage(),ex);
             }
@@ -603,7 +603,7 @@ final class RcsAuto {
         String mt = type(cx,ur);
         byte[] fb;
         try {
-            fb = RcsClient.rdu(cx,u);
+            fb = LocationData.forSending(cx,RcsClient.rdu(cx,u));
         } catch (IOException ex) {
             throw new IllegalStateException("error reading " + ur + ": " + ex.getMessage(),ex);
         }

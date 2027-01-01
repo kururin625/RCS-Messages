@@ -3835,6 +3835,10 @@ public final class Main extends Activity implements Chat.Host {
                         v -> sp.edit().putBoolean("novoice", !v).apply()));
                 side(bd, UiHelper.text(this, "When off, the mic button and Record audio are hidden, so a voice "
                         + "message can't be sent by accident.", UiHelper.DIM, false), 0);
+                // Messages (fork): takes the place a photo or video was taken out of the copy that's sent, on by default
+                bd.addView(UiHelper.switchRow(this, "Remove location", LocationData.removes(this), v -> LocationData.removes(this, v)));
+                side(bd, UiHelper.text(this, "Photos and videos are sent without the place they were taken.",
+                        UiHelper.DIM, false), 0);
                 // Messages (fork): Sent / Delivered under your newest text message (SMS/MMS), off by default
                 if (You.on) bd.addView(UiHelper.switchRow(this, "Sent and delivered for SMS/MMS",
                         sp.getBoolean("sms_receipts", false), v -> {

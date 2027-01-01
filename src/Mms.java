@@ -1302,6 +1302,31 @@ final class Mms {
         return q4;
     }
 
+    /** Messages (fork): true once this phone turned out to have no sub_id in its address and part tables. */
+    private static volatile boolean noSub;
+
+    /**
+     * Messages (fork): inserts an address or part row. Older Androids have no sub_id column in those two tables and
+     * refuse the whole row over it, so no MMS or RCS message could be stored there; the row then goes in w/o it (the
+     * message row itself still names the SIM).
+     * @param cr resolver
+     * @param to the table's uri
+     * @param v4 the row
+     * @return the new row's uri, or null when the provider refuses it
+     */
+    private static Uri insert(ContentResolver cr, Uri to, ContentValues v4) {
+        if (noSub) v4.remove("sub_id");
+        Uri row = cr.insert(to, v4);
+        if (row != null || !v4.containsKey("sub_id")) return row;
+        v4.remove("sub_id");
+        row = cr.insert(to, v4);
+        if (row != null) {
+            noSub = true;
+            RcsClient.p("mms: this phone's address and part tables have no sub_id, leaving it out");
+        }
+        return row;
+    }
+
     /**
      * Inserts one address row for a message.
      *
@@ -1320,7 +1345,7 @@ final class Mms {
         if (sb >= 0) {
             v4.put("sub_id", sb);
         }
-        if (cr.insert(au, v4) == null) {
+        if (insert(cr, au, v4) == null) {
             throw new IOException("addr insert returned null for " + a);
         }
     }
@@ -1358,7 +1383,7 @@ final class Mms {
         if (tx) {
             v4.put("text", new String(q.d, chs(q.cs)));
         }
-        Uri u4 = cr.insert(pu, v4);
+        Uri u4 = insert(cr, pu, v4);
         if (u4 == null) {
             throw new IOException("part insert returned null for " + q.ct);
         }
