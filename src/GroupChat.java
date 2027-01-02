@@ -526,7 +526,7 @@ final class GroupChat {
     // ---- Wording -------------------------------------------------------------------------------------------
 
     /**
-     * Words an event the way Google Messages does: "Alex left", "You added Sam", "Alex named the group “Trip”".
+     * Words an event: "Alex left", "You added Sam", "Alex named the group “Trip”".
      * @param event  the event
      * @param nameOf gives the contact name of a number
      * @return the sentence, or empty for an unknown kind

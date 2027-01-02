@@ -2049,7 +2049,7 @@ public final class Main extends Activity implements Chat.Host {
             boolean pn = (Long) r[10] > 0, pk = pks.contains(t);
             boolean nd = (Boolean) r[12];
             String st = pks.isEmpty() ? null : pk ? "Selected" : "Not selected";
-            // Messages (fork): while someone types, the preview says so (with moving dots), like iMessage
+            // Messages (fork): while someone types, the preview says so (with moving dots)
             String typingNow = You.on ? typingWords(t, (Integer) r[8]) : "";
             String sg = nm + "\u001f" + pv + "\u001f" + tm + "\u001f" + uc + "\u001f" + r[7] + "\u001f"
                     + System.identityHashCode(r[6]) + "\u001f" + pn + "\u001f" + pk + "\u001f" + nd + "\u001f" + typingNow
@@ -4847,7 +4847,7 @@ public final class Main extends Activity implements Chat.Host {
         if (You.on) { // Messages (fork): this chat's own sent bubble colors
             bd.addView(UiHelper.header(this, "Chat theme"));
             BubbleColors.addRows(this, bd, t, () -> details(t));
-            // Messages (fork): Verify encryption, Archive, Block, Move to trash, like Google Messages' details
+            // Messages (fork): Verify encryption, Archive, Block, Move to trash
             bd.addView(UiHelper.header(this, "Chat"));
             boolean one = !gp && pe.length == 1;
             if (one) bd.addView(UiHelper.row(this, "Verify encryption", "Compare a code to check encryption", null, () -> verify(t)));
@@ -5613,7 +5613,7 @@ public final class Main extends Activity implements Chat.Host {
                 m.put(mu ? "Unmute" : "Mute", () -> lact(mu ? "unmuting chat" : "muting chat", () -> db.scmu(t, mu ? 0 : -1)));
                 m.put(ar ? "Unarchive" : "Archive", () -> {
                     lact(ar ? "unarchiving chat" : "archiving chat", () -> db.sarc(t, ar ? 0 : System.currentTimeMillis()));
-                    if (!ar) back(); // like Google Messages: an archived chat closes
+                    if (!ar) back(); // an archived chat closes
                 });
                 if (one) m.put(bk ? "Unblock" : "Block", () -> blk(pe[0], nm, !bk2, true));
                 m.put("Move to trash", () -> {

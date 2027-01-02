@@ -43,6 +43,7 @@ final class WhatsNew {
     private static final String[][] HIGHLIGHTS = {
         {"chat", "Pick your bubbles", "Classic shows the time inside every bubble. Minimal keeps them clean.", "bubbles"},
         {"group", "New conversation page", "Tap a contact to open the chat, or pick several people for a group.", null},
+        {"group", "Group chats with mixed phones", "A new group works over RCS when not every phone in it supports group encryption.", null},
         {"location-off", "Photos without the place", "Photos and videos you send no longer tell where they were taken.", "priv"},
         {"download", "Files from strangers wait", "RCS files from people who aren't in your contacts only download when you tap them.", null},
     };

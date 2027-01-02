@@ -1203,7 +1203,7 @@ final class You {
     static final int MEDIA_R = 20;
 
     /**
-     * A picture / video thumbnail like Google Messages: full resolution, rounded, cropped to sane proportions
+     * A picture / video thumbnail: full resolution, rounded, cropped to sane proportions
      * inside maxW x maxH dp; a video gets a round play button and its length.
      * @param cx    any context
      * @param img   the picture, or null

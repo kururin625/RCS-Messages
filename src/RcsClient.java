@@ -1864,7 +1864,8 @@ public class RcsClient {
                 return db.draft(th)[1] == null ? "MLS encrypted RCS" : "Waiting for encrypted file transfer";
             int cp = !db.rgid(th).isEmpty() || !db.loc(th) && db.addr(th).matches("[0-9a-f]{32}") ? 1 : db.cpb(db.rec(th),Long.MAX_VALUE,Long.MAX_VALUE);
             boolean pr = tk == null && md == Db.AUTO && !pinned(cx,db,th) && (!seen || ne)
-                    || !many && rc.length == 1 && offer(cx,db,th,md,fp,tk) && nomls(cp);
+                    || !many && rc.length == 1 && offer(cx,db,th,md,fp,tk) && nomls(cp)
+                    || many && rc.length > 1 && fp == Db.PMLS && !seen && offer(cx,db,th,md,fp,tk) && groupCannotEncrypt(cp);
             switch (RcsAuto.pick(md,ne ? Db.PNONE : fpq(cx,db,th,md,fp,pr),!ne && useq(db,th,md,seen,pr),!ne && alive(db,th,line.msis,tk,sp),tk != null,many,db.draft(th)[1] != null,cp)) {
                 case MLS: return db.draft(th)[1] == null ? "MLS encrypted RCS" : "Waiting for encrypted file transfer";
                 case ETF: return "Legacy encryption selected";
@@ -2123,6 +2124,18 @@ public class RcsClient {
                 }
                 if (pr) p("send: thread " + th + " peer caps " + cp + ", RCS w/o MLS, sending plain RCS");
             }
+            // Messages (fork): the same for a group: when its members don't all support group encryption,
+            // waiting for it would never end, so it goes as plain RCS, or group MMS w/o RCS
+            if (!pr && many && pe.length > 1 && fp == Db.PMLS && offer(cx,db,th,md,fp,tk)) {
+                if (cp < 0) cp = RcsAuto.capc(db,ln.msis,RcsAuto.nums(cx,ln,pe),tk);
+                if (!db.rgid(th).isEmpty()) cp |= 1;
+                pr = groupCannotEncrypt(cp);
+                if (pr && seen && !ne && !plain(db,th,md)) {
+                    p("send: group thread " + th + " was encrypted before and its members don't all support it now (caps " + cp + "), asking first");
+                    return MWRN + "this group was end-to-end encrypted before, and not every phone in it shows encryption support now.";
+                }
+                if (pr) p("send: group thread " + th + " shared caps " + cp + ", no group encryption, sending " + ((cp & 1) != 0 ? "plain RCS" : "group MMS"));
+            }
             RcsAuto.Way way = RcsAuto.pick(md,ne ? Db.PNONE : fpq(cx,db,th,md,fp,pr),!ne && useq(db,th,md,seen,pr),live,tk!=null,many,ur!=null||sj,pr ? cp : -1);
             if (way == RcsAuto.Way.MLS) return msend(cx,db,th,tx,ur);
             if (way == RcsAuto.Way.WAIT && offer(cx,db,th,md,fp,tk)) return MWRN + NOTREADY;
@@ -2158,7 +2171,7 @@ public class RcsClient {
                         to = RcsAuto.group(db,th,ln,np,tk,md == Db.RCS ? -1 : cp);
                     } catch (IOException ex) {
                         // Messages (fork): when the RCS group can't be made (e.g. someone in it has no RCS), an
-                        // Automatic group chat goes as group MMS, like Google Messages does
+                        // Automatic group chat goes as group MMS
                         if (md != Db.AUTO) throw ex;
                         p("send: thread " + th + " can't make the RCS group, sending as group MMS: " + ex.getMessage());
                         return xms(cx,db,th,ln,pe,tx,ur,true);
@@ -2302,6 +2315,16 @@ public class RcsClient {
      */
     static boolean nomls(int cp) {
         return cp >= 0 && (cp & 1) != 0 && (cp & 12) == 0;
+    }
+
+    /**
+     * Messages (fork): tells if the looked-up caps the members of a group share rule out group encryption, which
+     * needs RCS (1), our MLS version (4) and MLS groups (8) on every phone.
+     * @param sharedCaps the caps bits all members share, below 0 when unknown
+     * @return true when the group can't be encrypted
+     */
+    static boolean groupCannotEncrypt(int sharedCaps) {
+        return sharedCaps >= 0 && (sharedCaps & 13) != 13;
     }
 
     /** Messages (fork): caps bit for a peer that advertises the GSMA MLS standard (+g.gsma.rcs.mls.mls-version=v1). */
