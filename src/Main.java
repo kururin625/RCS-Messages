@@ -3763,7 +3763,7 @@ public final class Main extends Activity implements Chat.Host {
         cl.addView(UiHelper.bar(this, this::back, "Back", null, "Settings"));
         LinearLayout bd = UiHelper.column(this);
         if (You.on) { // Messages (fork): what changed in this version
-            bd.addView(WhatsNew.card(this, () -> sopen("news")), new LinearLayout.LayoutParams(-1, -2));
+            if (WhatsNew.shown(this)) bd.addView(whatsNewCard(), new LinearLayout.LayoutParams(-1, -2));
             bd.addView(You.gap(this));
         }
         bd.addView(You.lead(srow("Messaging", "SIM cards, RCS, resend as text", () -> sopen("send")), "sim"));
@@ -3816,6 +3816,29 @@ public final class Main extends Activity implements Chat.Host {
         rw.addView(cl, new LinearLayout.LayoutParams(0, -2, 1f));
         if (!You.on) rw.addView(chev());
         return rw;
+    }
+
+    /** Messages (fork): the What's New card. Holding it offers to hide it; the switch in About brings it back. */
+    private View whatsNewCard() {
+        View card = WhatsNew.card(this, () -> sopen("news"));
+        card.setOnLongClickListener(v -> {
+            You.popup(v, new String[]{"Hide for this update", "Hide permanently"}, choice -> {
+                if (choice == 0) WhatsNew.hideForThisUpdate(this);
+                else WhatsNew.show(this, false);
+                settings();
+                notice("What's New is hidden. You can turn it back on in About.");
+            });
+            return true;
+        });
+        card.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override
+            public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.addAction(new android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(
+                        android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK, "Hide"));
+            }
+        });
+        return card;
     }
 
     /** Builds the settings page named by {@code spg}. */
@@ -3985,6 +4008,7 @@ public final class Main extends Activity implements Chat.Host {
                         () -> web("https://github.com/kururin625/RCS-Messages")));
                 boolean adv = sp.getBoolean("adv", false);
                 if (You.on) bd.addView(You.gap(this));
+                if (You.on) bd.addView(UiHelper.switchRow(this, "Show What's New in Settings", WhatsNew.shown(this), v -> WhatsNew.show(this, v))); // Messages (fork)
                 bd.addView(UiHelper.switchRow(this, "Show advanced options", adv, v -> {
                     sp.edit().putBoolean("adv", v).apply();
                     settings();

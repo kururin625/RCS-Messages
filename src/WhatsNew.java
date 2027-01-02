@@ -34,6 +34,9 @@ import java.util.function.Consumer;
  */
 final class WhatsNew {
     private static final String SEEN = "whats_new_seen";
+    /** Holds the version the card is hidden for, or {@link #ALWAYS}. */
+    private static final String HIDDEN = "whats_new_hidden";
+    private static final String ALWAYS = "always";
     private static final String RELEASES = "https://github.com/kururin625/RCS-Messages/releases";
 
     /** One line that sums the version up. */
@@ -80,6 +83,22 @@ final class WhatsNew {
     }
 
     // ------------------------------------------------------------------ the card in Settings
+
+    /** Tells if the card shows in Settings: not hidden for good, and not hidden for the installed version. */
+    static boolean shown(Context cx) {
+        String hidden = cx.getSharedPreferences(Cid.PRF, 0).getString(HIDDEN, "");
+        return !hidden.equals(ALWAYS) && !hidden.equals(version(cx));
+    }
+
+    /** Hides the card until the next update. */
+    static void hideForThisUpdate(Context cx) {
+        cx.getSharedPreferences(Cid.PRF, 0).edit().putString(HIDDEN, version(cx)).apply();
+    }
+
+    /** Shows the card again, or hides it for good. */
+    static void show(Context cx, boolean show) {
+        cx.getSharedPreferences(Cid.PRF, 0).edit().putString(HIDDEN, show ? "" : ALWAYS).apply();
+    }
 
     /**
      * The card at the top of Settings.
