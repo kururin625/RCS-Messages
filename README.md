@@ -59,14 +59,14 @@ This app works best with the GrapheneOS + Cape Cellular combo. There are known i
 
 ## 🛠️ Building
 
-Messages doesn't use Gradle or Android Studio. One script, `build.sh`, builds everything and packs one signed APK for every phone (arm64-v8a, armeabi-v7a, x86_64, x86) into `out/`. This adds some caveats to the build process:
+RCS Messages doesn't use Gradle or Android Studio. One script, `build.sh`, builds everything and packs one signed APK for every phone (arm64-v8a, armeabi-v7a, x86_64, x86) into `out/`. This adds some caveats to the build process:
 1. `git`, `cmake`, `make`, `zip`, a JDK (17 or newer) and Rust must be installed before building the project.
 2. The first build downloads droidbard and Unicorn, so it needs an internet connection and takes a while.
 3. You are **unable** to build this project on Windows, as the build scripts only work on Unix-based systems.
 
 ### Droidbard
 
-DroidGuard is required by Jibe to register. In Messages, DG runs inside oddbyte's [droidbard](https://oddbyte.dev/git/oddbyte/droidbard) project. `build.sh` downloads it, pins it to a reviewed commit and builds it for you, along with the MLS engine in `mls/` (Rust, mls-rs 0.58.0).
+DroidGuard is required by Jibe to register. In RCS Messages, DG runs inside oddbyte's [droidbard](https://oddbyte.dev/git/oddbyte/droidbard) project. `build.sh` downloads it, pins it to a reviewed commit and builds it for you, along with the MLS engine in `mls/` (Rust, mls-rs 0.58.0).
 
 ### Set up the build tools
 
@@ -122,7 +122,7 @@ The signed APK lands in `out/`. It works on every phone with Android 12 or newer
 ## 📜 Credits and license
 
 - Based on [JivingJibe](https://oddbyte.dev/git/oddbyte/jivingjibe) by oddbyte
-  and its contributors. Messages is an
+  and its contributors. RCS Messages is an
   independent fork and isn't affiliated with or endorsed by oddbyte.
 
 License: GPL-3.0-or-later (see [`COPYING.GPL-3.0`](COPYING.GPL-3.0) and [`NOTICE.md`](NOTICE.md)). JivingJibe's own files stay GPL-2.0-or-later (see [`COPYING`](COPYING)).
