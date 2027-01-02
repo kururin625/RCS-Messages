@@ -62,6 +62,28 @@ final class MlsStore {
     }
 
     /**
+     * Messages (fork): deletes a one-time package once a join used it, so its keys can't open that invite again. The
+     * last-resort package stays.
+     * @param cx   app context for no-backup storage / the AndroidKeyStore key
+     * @param line the account line, not empty
+     * @param ref  the KeyPackageRef bytes
+     * @throws IOException when the store can't be read / written
+     * @throws GeneralSecurityException when decryption / encryption fails
+     */
+    static synchronized void used(Context cx, String line, byte[] ref) throws IOException, GeneralSecurityException {
+        used(cx.getNoBackupFilesDir(), key(), line, ref);
+    }
+
+    static synchronized void used(File dir, SecretKey key, String line, byte[] ref) throws IOException, GeneralSecurityException {
+        Path file = path(dir, line);
+        List<Mls.Kp> rows = read(file, key, line), left = new ArrayList<>();
+        for (Mls.Kp k : rows) if (k.last || !Arrays.equals(Mls.kpr(k.raw), ref)) left.add(k);
+        if (left.size() == rows.size()) return;
+        write(file, key, line, left);
+        RcsClient.p("mls: a used one-time KeyPackage was deleted, " + left.size() + " left");
+    }
+
+    /**
      * Creates and commits two fresh package records with the supplied AES key.
      *
      * @param dir the per-line store directory

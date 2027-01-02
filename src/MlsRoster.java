@@ -100,6 +100,27 @@ final class MlsRoster {
     }
 
     /**
+     * Lists the members that are neither this line nor one of the people who belong in the chat.
+     * @param rost    the packed roster
+     * @param self    this line's leaf certificate (DER)
+     * @param line    this line's number in E.164
+     * @param allowed the numbers of the people who belong in the chat
+     * @return one number for each stranger, or an empty string for one whose certificate names none
+     * @throws IOException when the roster is malformed
+     * @throws GeneralSecurityException when a certificate does not parse
+     */
+    static List<String> strangers(byte[] rost, byte[] self, String line, Collection<String> allowed) throws IOException, GeneralSecurityException {
+        List<String> out = new ArrayList<>();
+        for (Member m : read(rost)) {
+            if (Arrays.equals(m.leaf, self)) continue;
+            boolean belongs = false;
+            for (String t : m.tels) belongs |= t.equals(line) || allowed.contains(t);
+            if (!belongs) out.add(m.tels.isEmpty() ? "" : m.tels.get(0));
+        }
+        return out;
+    }
+
+    /**
      * Lists the tel: numbers a certificate names in its subject alternative names.
      * @param leaf the certificate
      * @return the numbers, w/o the tel: prefix

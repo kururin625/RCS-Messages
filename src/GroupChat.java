@@ -485,10 +485,33 @@ final class GroupChat {
             boolean same = tab > 0 && old.substring(tab).equals(withoutTime);
             if (same && Math.abs(parseLong(old.substring(0, tab)) - event.time) < 120_000L) return;
         }
+        if (event.kind.equals(ADDED) && !event.doneBy.isEmpty()) {
+            // now it's known who added them, so the line from showJoined goes
+            java.util.Set<String> people = new java.util.HashSet<>(Arrays.asList(event.people));
+            lines.removeIf(old -> {
+                String[] f = old.split("\t", -1);
+                return f.length >= 5 && f[1].equals(ADDED) && f[2].isEmpty() && people.containsAll(Arrays.asList(f[3].split(",")))
+                        && Math.abs(parseLong(f[0]) - event.time) < 600_000L;
+            });
+        }
         lines.add(line);
         lines.sort((a, b) -> Long.compare(parseLong(a.split("\t", 2)[0]), parseLong(b.split("\t", 2)[0])));
         if (lines.size() > EVENTS_KEPT) lines = lines.subList(lines.size() - EVENTS_KEPT, lines.size());
         db.sv("ge:" + groupId, String.join("\n", lines));
+    }
+
+    /**
+     * Shows "Alex joined" for people who got into a group's encryption without the server saying so.
+     * @param context any context
+     * @param db      the app database
+     * @param groupId the RCS group id
+     * @param numbers the people, in E.164
+     */
+    static void showJoined(Context context, Db db, String groupId, List<String> numbers) {
+        String[] people = new String[numbers.size()];
+        for (int i = 0; i < people.length; i++) people[i] = meOrNumber(context, "", numbers.get(i));
+        saveEvent(db, groupId, new Event(System.currentTimeMillis(), ADDED, "", people, ""));
+        Db.fire();
     }
 
     /**

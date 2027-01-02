@@ -633,7 +633,7 @@ final class RcsAuto {
             }
             byte[] info = MlsMedia.encodeFileInfo(new MlsMedia.FileInfo(new MlsMedia.FileMetadata(nm,mt,fe),tm,null,null));
             String id = db.gv("w:" + key);
-            Object[] sl = Mtg.sealFile(MlsIn.open(cx,line.msis),mg.getBytes(StandardCharsets.UTF_8),id,info);
+            Object[] sl = Mtg.sealFile(MlsIn.open(cx,line.msis),ad,mg.getBytes(StandardCharsets.UTF_8),id,info);
             StringBuilder x = new StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n<file xmlns=\"urn:gsma:params:xml:ns:rcs:rcs:fthttp\">");
             x.append("<mls-file>").append(java.util.Base64.getEncoder().encodeToString((byte[]) sl[0])).append("</mls-file>");
             if (tu != null) x.append("<file-info type=\"thumbnail\"><file-size>").append(tsz)

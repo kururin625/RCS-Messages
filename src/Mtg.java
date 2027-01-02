@@ -219,6 +219,7 @@ final class Mtg {
             gtxt = gtid(gres);
         }
         boolean one = peers.length == 1 && to.equals(peers[0]);
+        gtxt = ownGroup(dbh, lin.line, to, one, gtxt); // Messages (fork)
         String nkey = "mn:" + lin.line + ":" + to, ogid = new String(gtxt, StandardCharsets.UTF_8);
         String[] rg = dbh.gv(nkey).split(" ", 2);
         if (one && rg.length == 2 && rg[0].equals(ogid)) {
@@ -262,6 +263,42 @@ final class Mtg {
     }
 
     /**
+     * Messages (fork): the server names the group id for a new setup. An id that another chat already uses would replace
+     * that chat's encryption, and its messages would then be encrypted for the wrong person. A 1:1 chat gets a fresh id
+     * instead, a group chat can't be set up.
+     * @param dbh  app database
+     * @param line the line in E.164
+     * @param to   the chat: a number, or an RCS group id
+     * @param one  true for a 1:1 chat
+     * @param gtxt the group id from the server
+     * @return the group id to use
+     * @throws IOException when the id belongs to another chat and this is a group chat
+     */
+    static byte[] ownGroup(Db dbh, String line, String to, boolean one, byte[] gtxt) throws IOException {
+        String gid = new String(gtxt, StandardCharsets.UTF_8), owner = MlsIn.chatOfGroup(dbh, line, gid);
+        boolean taken = owner != null && !owner.equals(to) || one && gid.matches("[0-9a-f]{32}"); // that's what group chats use
+        if (!taken) return gtxt;
+        RcsClient.p("mls: the server named a group for " + to + " that belongs to another chat, not used");
+        if (!one) throw new IOException("The server named the encryption of another chat for this group.");
+        return ngid();
+    }
+
+    /**
+     * Messages (fork): stops a send in a 1:1 chat when anyone but that person is in its encryption.
+     * @param lin  the line inputs
+     * @param peer the peer number in E.164, or a group id, which isn't checked here
+     * @param rost the packed roster
+     * @throws IOException when someone else is in it
+     */
+    private static void onlyPeer(MlsIn.Lin lin, String peer, byte[] rost) throws IOException, GeneralSecurityException {
+        if (!peer.startsWith("+")) return;
+        List<String> others = MlsRoster.strangers(rost, lin.chain[0], lin.line, java.util.Collections.singleton(peer));
+        if (others.isEmpty()) return;
+        RcsClient.p("mls: " + others.size() + " member(s) in the encryption of " + peer + " aren't part of the chat, nothing sent");
+        throw new IOException("Someone who isn't part of this chat is in its encryption. Nothing sent.");
+    }
+
+    /**
      * Encrypts one text for a group and commits the new state with the part to the outbox.
      * The AAD is the Bugle form of RcsMls.encodeAad with the entry id and the Era-ID of the group.
      * @param lin the line inputs
@@ -290,6 +327,7 @@ final class Mtg {
             MlsChatStore.Snapshot snap = lin.stor.load(lin.line, MlsIn.CHAT);
             byte[][] stas = MlsNative.exe(MlsNative.STA, inpt(lin, snap.state(), gpid));
             if (stas.length != 5) throw new IOException("MLS status output framing is invalid");
+            onlyPeer(lin, peer, stas[4]); // Messages (fork)
             byte[][] ctls = MlsNative.exe(MlsNative.GCT, inpt(lin, stas[0], gpid));
             if (ctls.length != 3 || ctls[1].length != 4) throw new IOException("MLS group lacks its Era-ID extension");
             long era = rdu32(ctls[1]);
@@ -534,6 +572,7 @@ final class Mtg {
      * group (the {@code <mls-file>} part), the AAD naming the transfer's message id like a text. The group state
      * advances at once; the message itself rides in the FT-HTTP document, not the MLS outbox.
      * @param lin  the line inputs
+     * @param peer the peer number in E.164
      * @param gpid the group id
      * @param msid the message id of the transfer
      * @param info the RCC.16 FileInfo protobuf
@@ -541,11 +580,12 @@ final class Mtg {
      * @throws IOException when an output has the wrong framing / the group has no Era-ID / the store write fails
      * @throws GeneralSecurityException when the store fails
      */
-    static Object[] sealFile(MlsIn.Lin lin, byte[] gpid, String msid, byte[] info) throws IOException, GeneralSecurityException {
+    static Object[] sealFile(MlsIn.Lin lin, String peer, byte[] gpid, String msid, byte[] info) throws IOException, GeneralSecurityException {
         synchronized (MlsIn.lk(lin.line)) {
             MlsChatStore.Snapshot snap = lin.stor.load(lin.line, MlsIn.CHAT);
             byte[][] stas = MlsNative.exe(MlsNative.STA, inpt(lin, snap.state(), gpid));
             if (stas.length != 5) throw new IOException("MLS status output framing is invalid");
+            onlyPeer(lin, peer, stas[4]);
             byte[][] ctls = MlsNative.exe(MlsNative.GCT, inpt(lin, stas[0], gpid));
             if (ctls.length != 3 || ctls[1].length != 4) throw new IOException("MLS group lacks its Era-ID extension");
             if (ctls[2].length == 1 && ctls[2][0] != 0) throw new IOException("the encrypted chat ended (end_mls)");

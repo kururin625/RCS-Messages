@@ -59,6 +59,13 @@ final class MlsIn {
          * @throws IllegalStateException with the text GONE when the line holds no such package
          */
         Mls.Kp get(byte[] kref) throws IOException, GeneralSecurityException;
+
+        /**
+         * Messages (fork): deletes a one-time package after a join used it. The last-resort one stays, it's made to be used again.
+         * @param kref the KeyPackageRef
+         */
+        default void used(byte[] kref) throws IOException, GeneralSecurityException {
+        }
     }
 
     /** Takes the key values and the rows that a receive writes. The methods match Db. */
@@ -137,6 +144,14 @@ final class MlsIn {
         default boolean drops(String from, String grid) {
             return false;
         }
+
+        /**
+         * Messages (fork): shows in a group chat that people got into its encryption.
+         * @param group   the RCS group id
+         * @param numbers their numbers in E.164
+         */
+        default void joined(String group, List<String> numbers) {
+        }
     }
 
     /** Sends the sink calls to the app database. */
@@ -150,6 +165,11 @@ final class MlsIn {
         @Override
         public boolean drops(String from, String grid) {
             return grid.isEmpty() && Numbers.blocked(cx, from);
+        }
+
+        @Override
+        public void joined(String group, List<String> numbers) {
+            GroupChat.showJoined(cx, dbh, group, numbers);
         }
 
         /** Messages (fork): stores an encrypted reaction on its target row, like a plain RCS reaction. */
@@ -190,11 +210,7 @@ final class MlsIn {
         /** Messages (fork): finds the chat whose stored MLS group (kv mg:line:chat) is this group. */
         @Override
         public String gidOwner(String line, String gid) {
-            String prefix = "mg:" + line + ":";
-            for (java.util.Map.Entry<String, String> en : dbh.kvm(prefix).entrySet()) {
-                if (gid.equals(en.getValue())) return en.getKey().substring(prefix.length());
-            }
-            return null;
+            return chatOfGroup(dbh, line, gid);
         }
 
         /**
@@ -255,6 +271,18 @@ final class MlsIn {
         }
     }
 
+    /**
+     * Messages (fork): finds the chat that uses an MLS group.
+     * @return the chat's number or RCS group id, or null when none does
+     */
+    static String chatOfGroup(Db dbh, String line, String gid) {
+        String prefix = "mg:" + line + ":";
+        for (java.util.Map.Entry<String, String> en : dbh.kvm(prefix).entrySet()) {
+            if (gid.equals(en.getValue())) return en.getKey().substring(prefix.length());
+        }
+        return null;
+    }
+
     /** Holds the MLS inputs of one line. */
     static final class Lin {
         final String line;
@@ -299,7 +327,17 @@ final class MlsIn {
         byte[][] chain = new byte[rows.length][];
         for (int n4 = 0; n4 < rows.length; n4++) chain[n4] = Base64.getDecoder().decode(rows[n4]);
         return new Lin(line, MlsChatStore.open(cx), chain, new Cid(cx).msk(line).getEncoded(), RcsRoots.der(),
-                kref -> MlsStore.load(cx, line, kref));
+                new Kps() {
+                    @Override
+                    public Mls.Kp get(byte[] kref) throws IOException, GeneralSecurityException {
+                        return MlsStore.load(cx, line, kref);
+                    }
+
+                    @Override
+                    public void used(byte[] kref) throws IOException, GeneralSecurityException {
+                        MlsStore.used(cx, line, kref);
+                    }
+                });
     }
 
     /**
@@ -377,7 +415,7 @@ final class MlsIn {
                 throw new IOException("encrypted chat invite " + smsg.id + " reuses the group of another chat, refused");
             }
         }
-        byte[] next = jn == null ? cmit(lctx, snap.state(), smsg, srvm) : jn[0];
+        byte[] next = jn == null ? cmit(lctx, sink, snap.state(), smsg, srvm) : jn[0];
         if (srvm.privateMessage.length > 0)
             RcsClient.p("mls in: control " + smsg.id + " carries a " + srvm.privateMessage.length + " byte PrivateMessage, not read");
         lctx.stor.receive(lctx.line, CHAT, snap.revision(), next, utf8(rpid), new byte[0], "");
@@ -385,6 +423,11 @@ final class MlsIn {
             String gt = new String(jn[1], StandardCharsets.UTF_8);
             String pk = gt.matches("[0-9a-f]{32}") ? gt : smsg.grp.isEmpty() && smsg.from.startsWith("+") ? smsg.from : "";
             if (!pk.isEmpty()) sink.sv("mg:" + lctx.line + ":" + pk, gt);
+            try {
+                lctx.kpst.used(jn[2]); // Messages (fork): only after the join is stored
+            } catch (IOException | GeneralSecurityException | RuntimeException ex) {
+                RcsClient.err("mls in: the used KeyPackage wasn't deleted", ex);
+            }
         }
         flush(lctx, sink);
         return smsg.id;
@@ -398,7 +441,7 @@ final class MlsIn {
      * @param stat the line state
      * @param smsg the control message, for its epoch authenticator and Era-ID
      * @param srvm the bundle with the Welcome and the tree
-     * @return the state after the join and the group id, or null when the line holds no package that the Welcome names
+     * @return the state after the join, the group id and the KeyPackageRef, or null when the line holds no package that the Welcome names
      * @throws IOException when a check fails
      * @throws GeneralSecurityException when the KeyPackage store fails
      * @throws IllegalStateException when the native engine refuses an input
@@ -426,7 +469,7 @@ final class MlsIn {
         if (jout.length != 5) throw new IOException("MLS join output framing is invalid");
         epch(lctx, jout[0], jout[1], jout[3], smsg);
         members(lctx, sink, smsg, new String(jout[1], StandardCharsets.UTF_8), jout[4]);
-        return new byte[][]{jout[0], jout[1]};
+        return new byte[][]{jout[0], jout[1], kref};
     }
 
     /**
@@ -502,16 +545,54 @@ final class MlsIn {
     }
 
     /**
+     * Messages (fork): looks at who a commit brings into a group, before its state is kept. Nobody else gets into a 1:1
+     * chat: that commit is refused. In a group chat the new people are added to the member list and shown in the chat, so
+     * nobody can read along unseen.
+     * @param lctx   the line inputs
+     * @param sink   the database sink
+     * @param gid    the MLS group id as text
+     * @param before the packed roster before the commit
+     * @param after  the packed roster after it
+     * @throws IOException when someone doesn't belong in the chat / has no phone number
+     * @throws GeneralSecurityException when a certificate does not parse
+     */
+    static void newcomers(Lin lctx, Snk sink, String gid, byte[] before, byte[] after) throws IOException, GeneralSecurityException {
+        String chat = gid.matches("[0-9a-f]{32}") ? gid : sink.gidOwner(lctx.line, gid);
+        if (chat == null) return; // no chat uses this group
+        java.util.Set<String> known = new java.util.LinkedHashSet<>();
+        for (MlsRoster.Member m : MlsRoster.read(before)) known.addAll(m.tels);
+        if (chat.startsWith("+")) {
+            known.add(chat);
+            if (!MlsRoster.strangers(after, lctx.chain[0], lctx.line, known).isEmpty()) throw new IOException("the commit adds someone to the 1:1 chat with " + chat + ", refused");
+            return;
+        }
+        java.util.Set<String> list = new java.util.LinkedHashSet<>();
+        for (String n4 : sink.gv("gm:" + chat).split(",")) if (n4.startsWith("+")) list.add(n4);
+        known.addAll(list);
+        List<String> fresh = new ArrayList<>(new java.util.LinkedHashSet<>(MlsRoster.strangers(after, lctx.chain[0], lctx.line, known)));
+        if (fresh.isEmpty()) return;
+        if (fresh.contains("")) throw new IOException("the commit adds someone without a phone number to group " + chat + ", refused");
+        if (!list.isEmpty()) { // an empty list is read from the server later
+            list.addAll(fresh);
+            sink.sv("gm:" + chat, String.join(",", list));
+        }
+        sink.joined(chat, fresh);
+        RcsClient.p("mls in: a commit added " + fresh.size() + " member(s) to group " + chat + ", shown in the chat");
+    }
+
+    /**
      * Applies the commit of a control message with no Welcome to the group that it names.
      * @param lctx the line inputs
+     * @param sink the database sink
      * @param stat the line state
      * @param smsg the control message, for its epoch authenticator and Era-ID
      * @param srvm the bundle with one MLSMessage commit
      * @return the state after the commit
      * @throws IOException when the bundle has no commit, the message is not a commit, or a check fails
+     * @throws GeneralSecurityException when a certificate does not parse
      * @throws IllegalStateException when the native engine refuses an input
      */
-    private static byte[] cmit(Lin lctx, byte[] stat, Smc smsg, MlsControl.Server srvm) throws IOException {
+    private static byte[] cmit(Lin lctx, Snk sink, byte[] stat, Smc smsg, MlsControl.Server srvm) throws IOException, GeneralSecurityException {
         if (srvm.commits.length == 0) throw new IOException("MLS control " + smsg.id + " holds no commit, and its Welcome names no KeyPackage of this line");
         byte[][] outs = MlsNative.exe(MlsNative.RCV, comn(lctx, stat, new byte[0], srvm.commits));
         if (outs.length != 12 || !"commit".equals(new String(outs[1], StandardCharsets.US_ASCII)))
@@ -519,6 +600,9 @@ final class MlsIn {
         byte[][] stas = MlsNative.exe(MlsNative.STA, comn(lctx, outs[0], outs[11]));
         if (stas.length != 5) throw new IOException("MLS status output framing is invalid");
         epch(lctx, outs[0], outs[11], stas[2], smsg);
+        byte[][] old = MlsNative.exe(MlsNative.STA, comn(lctx, stat, outs[11])); // Messages (fork)
+        if (old.length != 5) throw new IOException("MLS status output framing is invalid");
+        newcomers(lctx, sink, new String(outs[11], StandardCharsets.UTF_8), old[4], stas[4]);
         return outs[0];
     }
 

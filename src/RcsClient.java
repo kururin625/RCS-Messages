@@ -1668,17 +1668,32 @@ public class RcsClient {
                 p("safety: roster of " + gid + " didn't load: " + ex);
                 return "Messages couldn't read this chat's encryption keys, so it couldn't check this code against them.";
             }
-            boolean mine = false;
-            for (MlsRoster.Member m : ros) if (java.util.Arrays.equals(m.leaf, self)) mine = kin(m.spki, mk, true);
+            // who is in it comes first: a stranger reads along even when every listed key is right
+            boolean mine = false, theirs = false;
+            for (MlsRoster.Member m : ros) {
+                if (java.util.Arrays.equals(m.leaf, self)) mine = kin(m.spki, mk, true);
+                else if (m.tels.contains(ad)) theirs = true;
+                else if (!m.tels.contains(t4.msis)) {
+                    p("safety: someone who is neither " + ad + " nor this line is in group " + gid);
+                    throw new IOException("Someone who isn't part of this chat is in its encryption, so there's no safety code "
+                            + "to compare. Don't send anything sensitive in this chat.");
+                }
+            }
+            if (!theirs) {
+                p("safety: " + ad + " isn't in group " + gid);
+                throw new IOException(ad + " isn't in this chat's encryption right now, so there's no safety code to compare.");
+            }
             if (!mine) {
                 p("safety: this line's roster key isn't in the listed MLS keys, the key formats don't line up");
                 return "Messages couldn't match Google's key list to this chat's keys, so this code is only based on the keys Google lists.";
             }
             for (MlsRoster.Member m : ros) {
-                if (java.util.Arrays.equals(m.leaf, self) || !m.tels.contains(ad)) continue;
-                if (!kin(m.spki, hk, true)) {
-                    p("safety: a roster key for " + ad + " isn't in the keys Google lists for it");
-                    throw new IOException("This chat uses an encryption key for " + ad + " that isn't in the keys Google lists "
+                if (java.util.Arrays.equals(m.leaf, self)) continue;
+                boolean peer = m.tels.contains(ad);
+                if (!kin(m.spki, peer ? hk : mk, true)) {
+                    String who = peer ? ad : t4.msis;
+                    p("safety: a roster key for " + who + " isn't in the keys Google lists for it");
+                    throw new IOException("This chat uses an encryption key for " + who + " that isn't in the keys Google lists "
                             + "for that number, so there's no safety code to compare. Someone could be in the middle. "
                             + "Don't send anything sensitive in this chat.");
                 }
