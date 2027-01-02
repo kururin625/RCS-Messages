@@ -34,14 +34,12 @@ This app works best with the GrapheneOS + Cape Cellular combo. There are known i
 ## 🖼️ Screenshots
 
 <p align="center">
-  <img src="docs/screenshots/1-chats.png" width="30%" alt="Chat list with texts and RCS chats">
-  <img src="docs/screenshots/2-encrypted.png" width="30%" alt="End-to-end encrypted RCS chat with a picture">
-  <img src="docs/screenshots/3-sms-to-rcs.png" width="30%" alt="A chat switching from SMS to RCS, dark mode">
-</p>
-<p align="center">
-  <img src="docs/screenshots/4-new-group.png" width="30%" alt="Picking people for a new group">
-  <img src="docs/screenshots/5-appearance.png" width="30%" alt="Message bubble styles and colors">
-  <img src="docs/screenshots/6-settings.png" width="30%" alt="Settings in the colors of the wallpaper">
+  <img src="docs/screenshots/1-chats.png" width="250" alt="Chat list with texts and RCS chats">
+  <img src="docs/screenshots/2-encrypted.png" width="250" alt="End-to-end encrypted RCS chat with a picture">
+  <img src="docs/screenshots/3-sms-to-rcs.png" width="250" alt="A chat switching from SMS to RCS, dark mode">
+  <img src="docs/screenshots/4-new-group.png" width="250" alt="Picking people for a new group">
+  <img src="docs/screenshots/5-appearance.png" width="250" alt="Message bubble styles and colors">
+  <img src="docs/screenshots/6-settings.png" width="250" alt="Settings in the colors of the wallpaper">
 </p>
 
 <a name="installation"></a>
