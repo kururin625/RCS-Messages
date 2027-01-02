@@ -477,6 +477,16 @@ final class BubbleStyle {
         }
     }
 
+    /**
+     * Draws the shape of a picture with joined corners.
+     * @return false when the view isn't one
+     */
+    static boolean drawPictureShape(Canvas canvas, View view, Paint paint) {
+        if (!(view instanceof Rounded)) return false;
+        canvas.drawPath(((Rounded) view).shape, paint);
+        return true;
+    }
+
     /** Gives a picture inside a bubble frame smaller corners than a picture on its own, and no hairline. */
     static void frameMedia(Context cx, View media) {
         float radius = You.dp(cx, MEDIA_RADIUS);

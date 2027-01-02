@@ -586,6 +586,12 @@ final class Chat {
 
     /** Messages (fork): the message to show first, or null for the newest. */
     private long[] startPlace;
+    /** Messages (fork): the glow around the current match, or null. */
+    private MatchGlow glow;
+    /** Messages (fork): true while the glow is for a tapped search result, which ends by itself. */
+    private boolean glowEnds;
+    /** Messages (fork): how long a tapped search result glows, in ms. */
+    private static final long GLOW_TIME = 2400;
 
     /**
      * Messages (fork): makes the chat open at one message. Call it before {@link #view}.
@@ -740,7 +746,8 @@ final class Chat {
         });
         if (startPlace == null) refresh();
         else {
-            // Messages (fork): a search result opens at its message
+            // Messages (fork): a search result opens at its message, which glows for a moment
+            glowEnds = true;
             jb = startPlace;
             hk = Db.bkey(startPlace);
             pull(4);
@@ -952,6 +959,10 @@ final class Chat {
             stale = true;
             return;
         }
+        if (You.on) { // Messages (fork): a glow instead of the frame, the message stays as it is
+            moveGlow();
+            return;
+        }
         for (String k4 : Objects.equals(ok, hk) ? new String[]{hk} : new String[]{ok, hk}) {
             View vw = k4 == null ? null : ivw.get(k4);
             if (vw == null) continue;
@@ -962,6 +973,28 @@ final class Chat {
             ivw.put(k4, nv);
             rows.addView(nv, at);
         }
+    }
+
+    /** Messages (fork): puts the glow around the current match, and lets it leave the last one. */
+    private void moveGlow() {
+        if (!You.on) return;
+        if (glow != null && !glow.message.equals(hk)) {
+            glow.leave();
+            glow = null;
+        }
+        View row = hk == null ? null : ivw.get(hk);
+        View line = row == null ? null : Motion.findTagged(row, Motion.BUBBLE_TAG);
+        if (!(line instanceof ViewGroup) || ((ViewGroup) line).getChildCount() == 0) return;
+        View frame = ((ViewGroup) line).getChildAt(((ViewGroup) line).getChildCount() - 1); // the last one, after the picture of who sent it
+        if (!(frame instanceof ViewGroup)) return;
+        if (glow == null) glow = new MatchGlow(ac, hk);
+        glow.putOn((ViewGroup) frame);
+        if (!glowEnds) return;
+        glowEnds = false;
+        String tapped = hk;
+        root.postDelayed(() -> {
+            if (on && tapped.equals(hk) && hits.isEmpty()) hoff(); // not while the search in the chat shows it
+        }, GLOW_TIME);
     }
 
     /** Shows the match count and turns off older / newer at the ends of the matches. */
@@ -1579,7 +1612,7 @@ final class Chat {
         }
         if (pg.md == 4) {
             ank = hk;
-            if (sbr.getVisibility() != View.VISIBLE) hk = null; // Messages (fork): only the search in a chat frames its match
+            if (!You.on && sbr.getVisibility() != View.VISIBLE) hk = null; // Messages (fork): only the search in a chat frames its match
             ano = list.getHeight() / 3;
             lvk = null;
             vel = 0;
@@ -1741,6 +1774,7 @@ final class Chat {
         shownState.putAll(nowState);
         ivw.clear();
         ivw.putAll(kmap);
+        moveGlow();
         if (!oldk.isEmpty()) for (Map.Entry<String, View> en : kmap.entrySet()) {
             if (!oldk.contains(en.getKey()) && want.indexOf(en.getValue()) >= want.size() - 4) {
                 You.enterRow(en.getValue());
@@ -1910,7 +1944,7 @@ final class Chat {
         boolean tail = !run(cmsg, rpos + 1 < msgs.size() ? msgs.get(rpos + 1) : null);
         boolean bsyk = busy.contains(cmsg.key), slwk = slow(cmsg);
         boolean mrow = tail || cmsg.mine && (bsyk || cmsg.st == SENDING || cmsg.st == FAILED || slwk);
-        return Arrays.asList("m", BubbleColors.version, lastOfChat(cmsg), cmsg.key, head, tail, cmsg.key.equals(hk), cmsg.key.equals(lastMine), rcs, bsyk, slwk,
+        return Arrays.asList("m", BubbleColors.version, lastOfChat(cmsg), cmsg.key, head, tail, !You.on && cmsg.key.equals(hk), cmsg.key.equals(lastMine), rcs, bsyk, slwk,
                 cmsg.mine, cmsg.unread, cmsg.body, cmsg.uri, cmsg.wire, cmsg.sender, cmsg.rp, cmsg.ts, cmsg.xp, cmsg.st,
                 new ArrayList<>(cmsg.rc.entrySet()), group && !cmsg.mine && (head || tail) ? who(cmsg) : null,
                 qmsg == null ? null : who(qmsg), qmsg == null ? null : preview(qmsg), mrow ? time(cmsg.ts) : null,
@@ -2321,7 +2355,7 @@ final class Chat {
         LinearLayout ln = UiHelper.across(ac);
         ln.setGravity(Gravity.BOTTOM);
         ln.setClipChildren(false);
-        if (mg.key.equals(hk)) {
+        if (!You.on && mg.key.equals(hk)) {
             ln.setBackground(new UiHelper.Box(ac, 0, UiHelper.LINK, UiHelper.LINK, false));
             ln.setPadding(4 * unit, 4 * unit, 4 * unit, 4 * unit);
         }
