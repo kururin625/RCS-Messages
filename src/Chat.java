@@ -584,6 +584,17 @@ final class Chat {
         this.unit = UiHelper.unit(ac);
     }
 
+    /** Messages (fork): the message to show first, or null for the newest. */
+    private long[] startPlace;
+
+    /**
+     * Messages (fork): makes the chat open at one message. Call it before {@link #view}.
+     * @param place the message as {@link Db#mkey} gives it, or null for the newest
+     */
+    void startAt(long[] place) {
+        startPlace = place;
+    }
+
     /**
      * Builds the screen, loads the draft, marks the thread read and arms the read receipt.
      * @return the root view
@@ -727,7 +738,13 @@ final class Chat {
                 root.postDelayed(saver, 500);
             }
         });
-        refresh();
+        if (startPlace == null) refresh();
+        else {
+            // Messages (fork): a search result opens at its message
+            jb = startPlace;
+            hk = Db.bkey(startPlace);
+            pull(4);
+        }
         host.typingListen(id -> {
             if (id == tid) typing();
         });
@@ -1562,6 +1579,7 @@ final class Chat {
         }
         if (pg.md == 4) {
             ank = hk;
+            if (sbr.getVisibility() != View.VISIBLE) hk = null; // Messages (fork): only the search in a chat frames its match
             ano = list.getHeight() / 3;
             lvk = null;
             vel = 0;

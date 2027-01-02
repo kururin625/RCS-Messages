@@ -961,6 +961,8 @@ public final class Main extends Activity implements Chat.Host {
                     inbox();
                     break;
                 }
+                if (srch && searchPage != null && searchPage.back()) break; // Messages (fork): See all closes first
+                searchPage = null;
                 srch = false;
                 ft = "";
                 inbox();
@@ -1705,6 +1707,10 @@ public final class Main extends Activity implements Chat.Host {
         if (You.on) typingListen(id -> {
             if (vw == INBOX) refl();
         });
+        if (You.on && srch) {
+            showSearchPage();
+            return;
+        }
         int u = UiHelper.unit(this);
         LinearLayout cl = UiHelper.column(this);
         if (srch) {
@@ -1844,6 +1850,64 @@ public final class Main extends Activity implements Chat.Host {
         lrows();
     }
 
+    /** Messages (fork): the search page, or null while the chat list doesn't search. */
+    private SearchPage searchPage;
+    /** Messages (fork): the message the next opened chat shows first, or null for the newest. */
+    private long[] openAtMessage;
+
+    /** Messages (fork): shows the search page. Coming back from a chat shows the same results in the same place. */
+    private void showSearchPage() {
+        box = null; // there's no chat list on this page
+        boolean first = searchPage == null;
+        if (first) searchPage = new SearchPage(this, new SearchPage.Host() {
+            @Override
+            public void typed(String text) {
+                ft = text;
+            }
+
+            @Override
+            public List<SearchPage.ChatInfo> chats() {
+                if (lst == null) return null;
+                ArrayList<SearchPage.ChatInfo> chats = new ArrayList<>();
+                for (Object[] row : lst) {
+                    boolean inTrash = (Boolean) row[11];
+                    if (inTrash || dels.contains((Long) row[0])) continue;
+                    chats.add(new SearchPage.ChatInfo((Long) row[0], (String) row[1], (String[]) row[5],
+                            ((String) row[2]).replaceAll("[\u200a\u200b]", ""), (Long) row[3], (Bitmap) row[6], (Integer) row[7]));
+                }
+                chats.sort((a, b) -> Long.compare(b.time, a.time));
+                return chats;
+            }
+
+            @Override
+            public View avatar(SearchPage.ChatInfo chat, int side) {
+                if (chat.photo != null) return UiHelper.photo(Main.this, chat.photo, side);
+                return yav(chat.members.length == 1 ? chat.members[0] : null, () -> UiHelper.avatar(Main.this, chat.title, chat.fill, side));
+            }
+
+            @Override
+            public String time(long time) {
+                return udate(time);
+            }
+
+            @Override
+            public boolean numberMatches(String typed, String[] numbers) {
+                return mnum(typed, numbers) != null;
+            }
+
+            @Override
+            public void open(long chat, long[] place) {
+                openAtMessage = place;
+                chat(chat);
+            }
+        }, this::back, ft);
+        else if (searchPage.view.getParent() != null) ((ViewGroup) searchPage.view.getParent()).removeView(searchPage.view);
+        show(INBOX, searchPage.view);
+        if (first) searchPage.showKeyboard();
+        searchPage.refresh();
+        lrows();
+    }
+
     /** Reads the chat list and the folders on a worker and builds the rows. A call during a read runs once more after it. */
     private void lrows() {
         if (lbsy) {
@@ -1945,6 +2009,7 @@ public final class Main extends Activity implements Chat.Host {
                     ldty = false;
                     lrows();
                 }
+                if (vw == INBOX && srch && searchPage != null) searchPage.refresh(); // Messages (fork)
                 if (vw != INBOX || box == null) return;
                 fill(box, rows, err, fz);
                 if (!bad.isEmpty()) notice("Contact photo not loaded. " + String.join("; ", bad));
@@ -2407,6 +2472,7 @@ public final class Main extends Activity implements Chat.Host {
      * @return the row, or null when the list has none for {@code t}
      */
     private View rfind(long t) {
+        if (box == null) return null; // Messages (fork): the search page has no chat list
         for (int k = 0; k < box.getChildCount(); k++) {
             View v = box.getChildAt(k);
             if (v.getTag() instanceof Object[] && (Long) ((Object[]) v.getTag())[2] == t) return v;
@@ -3074,6 +3140,8 @@ public final class Main extends Activity implements Chat.Host {
         tid = t;
         dfr = CHAT;
         chat = new Chat(this, this, t);
+        chat.startAt(openAtMessage); // Messages (fork)
+        openAtMessage = null;
         View v = chat.view();
         show(CHAT, v);
         work.execute(() -> {
