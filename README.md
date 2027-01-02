@@ -59,7 +59,7 @@ This app works best with the GrapheneOS + Cape Cellular combo. There are known i
 
 ## 🛠️ Building
 
-Messages doesn't use Gradle or Android Studio. One script, `build.sh`, builds everything and packs signed APKs (for arm64-v8a, armeabi-v7a, x86_64, x86) into `out/`. This adds some caveats to the build process:
+Messages doesn't use Gradle or Android Studio. One script, `build.sh`, builds everything and packs one signed APK for every phone (arm64-v8a, armeabi-v7a, x86_64, x86) into `out/`. This adds some caveats to the build process:
 1. `git`, `cmake`, `make`, `zip`, a JDK (17 or newer) and Rust must be installed before building the project.
 2. The first build downloads droidbard and Unicorn, so it needs an internet connection and takes a while.
 3. You are **unable** to build this project on Windows, as the build scripts only work on Unix-based systems.
@@ -93,7 +93,7 @@ rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-and
 
 #### Create a signing key (once):
 
-`build.sh` signs the APKs, so it needs a keystore. Keep it outside the project folder and back it up.
+`build.sh` signs the APK, so it needs a keystore. Keep it outside the project folder and back it up.
 
 ```bash
 keytool -genkeypair -v -keystore ~/keys/messages.jks -alias messages -keyalg RSA -keysize 4096 -validity 10000
@@ -111,10 +111,10 @@ read -s -p "Keystore password: " KS_PASS; export KS_PASS; echo
 ./build.sh
 ```
 
-The signed APKs land in `out/`. Most phones need `messages-arm64-v8a.apk`. Install it with:
+The signed APK lands in `out/`. It works on every phone with Android 12 or newer. Install it with:
 
 ```bash
-~/Android/Sdk/platform-tools/adb install out/messages-arm64-v8a.apk
+~/Android/Sdk/platform-tools/adb install out/messages-universal.apk
 ```
 
 <a name="credits"></a>
