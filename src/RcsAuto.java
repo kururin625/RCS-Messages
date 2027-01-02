@@ -809,7 +809,7 @@ final class RcsAuto {
                 String rq = db.replyTo(key);
                 wq = rq.isEmpty() ? "" : db.gv("w:" + rq);
                 if (!rq.isEmpty() && wq.isEmpty()) throw new IOException("message " + rq + " has an invalid reply target");
-                String[] pe = db.rec(th);
+                String[] pe = db.currentPeople(th); // Messages (fork)
                 many = pe.length > 1 || db.grp(th);
                 ad = db.addr(th);
                 id = !db.loc(th) && ad.matches("[0-9a-f]{32}");

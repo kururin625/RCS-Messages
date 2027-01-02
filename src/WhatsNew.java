@@ -56,6 +56,8 @@ final class WhatsNew {
         "On Android 12 and 13, received picture and RCS messages show up now.",
         "A missing contact photo doesn't crash the app anymore.",
         "Scheduled messages don't get stuck when the app closes while sending.",
+        "You can add people to groups you made, and Details shows who's really in them.",
+        "A scheduled message only shows in its own chat.",
         "The Register button tries right away instead of waiting.",
     };
 

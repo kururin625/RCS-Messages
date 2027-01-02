@@ -1977,8 +1977,10 @@ public class RcsClient {
             boolean ne = noE2ee(cx) && md == Db.AUTO;
             if (ne) live = false;
             if (db.sbi(th) < 0) db.ssb(th,ln.sid);
-            String[] pe = db.rec(th);
+            String[] pe = db.currentPeople(th); // Messages (fork): without the people who were removed from a group
             boolean many = pe.length > 1 || db.grp(th);
+            boolean madeGroup = many && !db.rgid(th).isEmpty(); // Messages (fork): an RCS group exists, whoever is left in it
+            if (madeGroup && pe.length == 0) return "Nobody else is in this group.";
             boolean sj = !db.gv("subj:" + th).isEmpty();
             boolean ph = pe.length > 0;
             for (String p4 : pe) {
@@ -2126,7 +2128,7 @@ public class RcsClient {
             }
             // Messages (fork): the same for a group: when its members don't all support group encryption,
             // waiting for it would never end, so it goes as plain RCS, or group MMS w/o RCS
-            if (!pr && many && pe.length > 1 && fp == Db.PMLS && offer(cx,db,th,md,fp,tk)) {
+            if (!pr && many && (pe.length > 1 || madeGroup) && fp == Db.PMLS && offer(cx,db,th,md,fp,tk)) {
                 if (cp < 0) cp = RcsAuto.capc(db,ln.msis,RcsAuto.nums(cx,ln,pe),tk);
                 if (!db.rgid(th).isEmpty()) cp |= 1;
                 pr = groupCannotEncrypt(cp);
@@ -2142,7 +2144,7 @@ public class RcsClient {
             if (way == RcsAuto.Way.WAIT) return why(cx,db,th,md,fp,tk,seen,live,pr,cp);
             String ad = db.addr(th);
             boolean id = !db.loc(th) && ad.matches("[0-9a-f]{32}");
-            if (pe.length == 0 || many && pe.length < 2) {
+            if (pe.length == 0 || many && pe.length < 2 && !madeGroup) {
                 if (id && tk != null && (md == Db.AUTO || md == Db.RCS)) way = RcsAuto.Way.RCS;
                 else throw new IOException("Open a conversation with the full recipient list.");
             }
@@ -2533,6 +2535,24 @@ public class RcsClient {
         String gi = gidt(db, th);
         if (gi.isEmpty() || db.drec(th).length > 0) return;
         for (Tel t4 : lns(cx)) if (!t4.msis.isEmpty() && gros(cx, db, gi, t4.msis)) return;
+    }
+
+    /**
+     * Messages (fork): reads who's in a group from the server and stores it, from the line the group uses.
+     * @param cx any context
+     * @param db the app database
+     * @param th the thread id
+     * @return true when the server answered
+     */
+    static boolean readGroupMembers(Context cx, Db db, long th) {
+        String group = gidt(db, th);
+        if (group.isEmpty()) return false;
+        try {
+            return gros(cx, db, group, GroupChat.ownNumberInGroup(cx, db, th));
+        } catch (IOException ex) {
+            p("group " + group + ": members not read: " + ex.getMessage());
+            return false;
+        }
     }
 
     static final String[] DN = {"NONE", "E2EE", "GROUP_E2EE",

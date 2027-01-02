@@ -150,7 +150,7 @@ final class Later {
         for (Map.Entry<String, ?> en : prefs(cx).getAll().entrySet()) {
             if (!en.getKey().startsWith("i")) continue;
             Item it = new Item(Long.parseLong(en.getKey().substring(1)), (String) en.getValue());
-            if (thread < 0 || it.thread == thread) ls.add(it);
+            if (thread == -1 || it.thread == thread) ls.add(it); // Messages (fork): chats made here have a negative id too
         }
         ls.sort((a, b) -> Long.compare(a.when, b.when));
         return ls;

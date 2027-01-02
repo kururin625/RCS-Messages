@@ -265,6 +265,7 @@ public final class Main extends Activity implements Chat.Host {
             tid = st.getLong("tid");
             srch = st.getBoolean("srch");
             ft = st.getString("ft", "");
+            if (st.containsKey("addPeople")) addPeopleThread = st.getLong("addPeople"); // Messages (fork)
             String[] pe = st.getStringArray("to");
             if (pe != null) to.addAll(Arrays.asList(pe));
             nsub = st.getInt("nsub", -1);
@@ -401,6 +402,7 @@ public final class Main extends Activity implements Chat.Host {
         out.putLong("tid", tid);
         out.putBoolean("srch", srch);
         out.putString("ft", ft);
+        if (addPeopleThread != null) out.putLong("addPeople", addPeopleThread); // Messages (fork)
         out.putStringArray("to", to.toArray(new String[0]));
         out.putInt("nsub", nsub);
         out.putString("sect", sect);
@@ -990,9 +992,9 @@ public final class Main extends Activity implements Chat.Host {
             case REACTS: settings(); break;
             case FEDIT: fdone(); break;
             case NEW:
-                if (addPeopleThread >= 0) {
+                if (addPeopleThread != null) {
                     long group = addPeopleThread;
-                    addPeopleThread = -1;
+                    addPeopleThread = null;
                     to.clear();
                     details(group);
                 } else {
@@ -3257,7 +3259,7 @@ public final class Main extends Activity implements Chat.Host {
 
     /** Messages (fork): shows New conversation, Add people (to a group) or Send to (a share) in the Material You look. */
     private void newConversation() {
-        boolean adding = addPeopleThread >= 0, sending = fwdText != null || fwdUri != null;
+        boolean adding = addPeopleThread != null, sending = fwdText != null || fwdUri != null;
         boolean several = adding || sending || !to.isEmpty();
         NewChatPage page = new NewChatPage(this, new NewChatPage.Host() {
             @Override
@@ -3426,7 +3428,7 @@ public final class Main extends Activity implements Chat.Host {
         ArrayList<String> ns = a4ck(true);
         if (ns == null) return;
         getSystemService(InputMethodManager.class).hideSoftInputFromWindow(toField.getWindowToken(), 0);
-        if (addPeopleThread >= 0) {
+        if (addPeopleThread != null) {
             addPickedPeople(addPeopleThread, ns);
             return;
         }
@@ -4843,6 +4845,13 @@ public final class Main extends Activity implements Chat.Host {
                 dshow(t, bd, dv);
                 if (dv.perr != null) notice(dv.perr);
             });
+            // Messages (fork): the server knows who's really in the group, so the page follows it
+            if (er == null && dv.rcsGroup && !dv.notInGroup && RcsClient.readGroupMembers(this, db, t)
+                    && !Arrays.equals(dv.pe, db.drec(t))) {
+                hd.post(() -> {
+                    if (g == dgn && vw == DETAILS && tid == t && !isDestroyed()) details(t);
+                });
+            }
         });
     }
 
@@ -5005,8 +5014,11 @@ public final class Main extends Activity implements Chat.Host {
         return row;
     }
 
-    /** The group chat that the "Add people" screen adds to, or -1 when it's the normal New conversation screen. */
-    private long addPeopleThread = -1;
+    /**
+     * The group chat that the "Add people" screen adds to, or null when it's the normal New conversation screen.
+     * Groups made on this phone have a negative id, so no number can stand for "none".
+     */
+    private Long addPeopleThread;
 
     /**
      * Opens "Add people": the New conversation picker, with an Add button that adds to this group.
@@ -5021,18 +5033,27 @@ public final class Main extends Activity implements Chat.Host {
     /**
      * Adds the picked people to the group, then goes back to its Details.
      * @param t       the thread id
-     * @param numbers the picked numbers
+     * @param picked  the picked numbers
      */
-    private void addPickedPeople(long t, ArrayList<String> numbers) {
-        for (String number : numbers) {
-            if (!number.matches("\\+[1-9][0-9]{6,14}")) {
+    private void addPickedPeople(long t, ArrayList<String> picked) {
+        ArrayList<String> numbers = new ArrayList<>();
+        for (String number : picked) {
+            // a contact saved without the country code gets the SIM's, like when a group is made
+            String full = number;
+            try {
+                full = RcsAuto.nums(this, RcsClient.asub(this, db, t), new String[]{number})[0];
+            } catch (IOException ex) {
+                RcsClient.p("group: " + number + " has no full form: " + ex.getMessage());
+            }
+            if (!full.matches("\\+[1-9][0-9]{6,14}")) {
                 terr("Check " + number + ". Group members need a full phone number with the country code.");
                 return;
             }
+            if (!numbers.contains(full)) numbers.add(full);
         }
         notice(numbers.size() == 1 ? "Adding " + name(numbers.get(0)) + "\u2026" : "Adding " + numbers.size() + " people\u2026");
         runGroupRequest(t, () -> GroupChat.addPeople(this, db, t, numbers.toArray(new String[0])), "Couldn't add", () -> {
-            addPeopleThread = -1;
+            addPeopleThread = null;
             to.clear();
             details(t);
         });

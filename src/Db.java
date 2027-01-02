@@ -476,6 +476,17 @@ final class Db extends SQLiteOpenHelper {
     }
 
     /**
+     * Messages (fork): the other people in a chat right now. A group made on this phone keeps the numbers it was made
+     * with (pr:), so once it's an RCS group its member list counts, which follows who was added and removed.
+     * @param thread the thread id
+     * @return their numbers, as {@link #rec} gives them for every other chat
+     */
+    String[] currentPeople(long thread) {
+        String group = loc(thread) ? rgid(thread) : "";
+        return group.isEmpty() || gmem(group).length == 0 ? rec(thread) : gfb(thread, new String[0]);
+    }
+
+    /**
      * Reads a roster for display without changing the send recipient path.
      * @param t4 the local or provider thread id
      * @return resolved display addresses, or an empty array when unknown
@@ -483,7 +494,7 @@ final class Db extends SQLiteOpenHelper {
     String[] drec(long t4) {
         String[] pe;
         if (loc(t4)) {
-            pe = rec(t4);
+            pe = currentPeople(t4);
         } else {
             try (Cursor c4 = cx.getContentResolver().query(CV,
                     new String[]{"recipient_ids"}, "_id=?", new String[]{Long.toString(t4)}, null)) {
@@ -944,7 +955,7 @@ final class Db extends SQLiteOpenHelper {
             long t4 = Long.parseLong(k4.substring(3));
             String pr = Cid.nz(kv.get("pr:" + t4));
             String[] rw = pr.isEmpty() ? new String[0] : pr.split(",");
-            String[] pe = dfil(rw, Cid.nz(kv.get("rg:" + t4)));
+            String[] pe = dfil(Cid.nz(kv.get("rg:" + t4)).isEmpty() ? rw : currentPeople(t4), Cid.nz(kv.get("rg:" + t4))); // Messages (fork)
             if (pe.length == 0) pe = gfb(t4, rw);
             String[] ds = dcode(Cid.nz(kv.get("dr:" + t4)), Cid.nz(kv.get("du:" + t4)));
             String pv = !ds[0].isEmpty() ? ds[0] : ds[1] != null ? "Attachment" : "";
