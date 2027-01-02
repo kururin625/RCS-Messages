@@ -753,7 +753,11 @@ final class Tgm {
     }
 
     static final long[] C16 = {6L, 15L, 16L, 17L};
-    static final long[] C30 = {1L, 2L, 5L};
+    /**
+     * The device features that other phones see, by the numbers in {@link RcsClient#FV}. Messages (fork): without 1 and 2,
+     * the older encryption. This app can't read chats that someone else starts with it. 5 shows that this phone has RCS.
+     */
+    static final long[] C30 = {5L};
 
     static final String[][] FTAG = {
         {"+g.3gpp.icsi-ref", "urn:urn-7:3gpp-service.ims.icsi.oma.cpm.session.group"},

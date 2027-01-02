@@ -15,7 +15,7 @@ final class RcsAuto {
     /**
      * The transports {@link #pick} can choose.
      */
-    enum Way { MLS, ETF, WAIT, RCS, SMS, MMS, LOOK }
+    enum Way { ETF, WAIT, RCS, SMS, MMS, LOOK }
     static final String AFB = "afb";
     static final String ESAV = ", error saving the send state: ";
     static final String RTRY = "Not sent, trying again: ";
@@ -40,20 +40,18 @@ final class RcsAuto {
     static Object gate(long th) { return GATES[Long.hashCode(th) & (GATES.length - 1)]; }
 
     /**
-     * Selects the route from the chat settings, current MLS channel and line registration.
+     * Selects the route from the chat settings and line registration.
      * @param mode the chat transport mode
      * @param fp   the chat encryption pick
      * @param used true when the thread has local history
-     * @param live true when an accepted MLS channel exists
      * @param reg  true when the line has an RCS registration
      * @param many true for a group
      * @param file true when the message has an attachment
      * @param caps the capability bits from a lookup / -1 before a lookup
      * @return the transport
      */
-    static Way pick(int mode, int fp, boolean used, boolean live, boolean reg, boolean many, boolean file, int caps) {
+    static Way pick(int mode, int fp, boolean used, boolean reg, boolean many, boolean file, int caps) {
         boolean auto = mode == Db.AUTO || mode == Db.E2EE;
-        if (auto && live && fp != Db.PETF) return Way.MLS;
         if (auto && used) return Way.WAIT;
         if (auto && fp == Db.PETF) return reg && !many && !file ? Way.ETF : Way.WAIT;
         if (auto && (fp == Db.PMLS || mode == Db.E2EE)) return Way.WAIT;

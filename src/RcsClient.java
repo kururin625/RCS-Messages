@@ -1001,6 +1001,7 @@ public class RcsClient {
     /**
      * Renews a registration with one timestamp for attestation and signing.
      * Register data field 34 carries the GMS IID token, and it's left out when none is stored (Bugle leaves it out too at bs6/dgku.smali:485).
+     * Messages (fork): the older encryption isn't offered anymore (see Tgm.C30), and then its prekeys aren't sent either.
      * Under app RCS it adds the stored prekeys in field 28 until a refresh stores state 3 (REGISTERED_WITH_PREKEYS), like Bugle at bs2/cvks.smali:2246.
      * @param cx the app context
      * @param g4 the client with the stored signing key
@@ -1015,7 +1016,8 @@ public class RcsClient {
         android.content.SharedPreferences sp = cx.getSharedPreferences(Cid.PRF, 0);
         String sk = Tgm.ck("reg_tst");
         g4.pks(null);
-        if (ap && sp.getInt(sk, 0) != 3) {
+        boolean older = has(Tgm.cvals("cap09", new long[0]), 1L) || has(Tgm.cvals("cap30", Tgm.C30), 1L);
+        if (ap && older && sp.getInt(sk, 0) != 3) {
             Db d4 = new Db(cx);
             Etf e4 = etf(cx, d4);
             if (d4.gv("etf.pk.max").isEmpty()) {
@@ -1026,8 +1028,7 @@ public class RcsClient {
         try {
             byte[] nt = rfr(cx, g4, t4, System.currentTimeMillis() * 1000L, true);
             if (ap) {
-                boolean et = has(Tgm.cvals("cap09", new long[0]), 1L) || has(Tgm.cvals("cap30", Tgm.C30), 1L);
-                sp.edit().putInt(sk, et || sp.getInt(sk, 0) == 3 ? 3 : 2).commit();
+                sp.edit().putInt(sk, older || sp.getInt(sk, 0) == 3 ? 3 : 2).commit();
             }
             return nt;
         } finally {
@@ -1532,7 +1533,7 @@ public class RcsClient {
         byte[] tk = areg(sp,ln.msis);
         int cp = !db.rgid(t4).isEmpty() || !db.loc(t4) && db.addr(t4).matches("[0-9a-f]{32}") ? 1 : db.cpb(db.rec(t4),Long.MAX_VALUE,Long.MAX_VALUE);
         boolean ne = noE2ee(cx) && md == Db.AUTO;
-        RcsAuto.Way w4 = RcsAuto.pick(md,ne ? Db.PNONE : fp,!ne && seen,!ne && alive(db,t4,ln.msis,tk,sp),tk != null,db.grp(t4) || db.rec(t4).length > 1,false,cp);
+        RcsAuto.Way w4 = RcsAuto.pick(md,ne ? Db.PNONE : fp,!ne && seen,tk != null,db.grp(t4) || db.rec(t4).length > 1,false,cp);
         return w4 == RcsAuto.Way.SMS || w4 == RcsAuto.Way.MMS;
     }
 
@@ -1560,55 +1561,6 @@ public class RcsClient {
         if (rem) db.clearReaction(key,"");
         else db.setReaction(key,"",bd,System.currentTimeMillis());
         return res;
-    }
-
-    static final String MWAIT = "No accepted MLS group for this conversation. Nothing sent.";
-
-    /**
-     * Reads the subscription and local MLS prerequisites for one thread. Sends no requests.
-     * @param cx any context
-     * @param db the app database
-     * @param th the thread id
-     * @return the status text
-     */
-    static String mstat(Context cx, Db db, long th) {
-        try {
-            mlink(cx,db,th);
-            return "Encrypted with MLS";
-        } catch (SecurityException ex) {
-            return "Phone access is off. Allow it in app settings to check this line.";
-        } catch (IOException | RuntimeException ex) {
-            return ex.getMessage() == null ? ex.toString() : ex.getMessage();
-        }
-    }
-
-    /**
-     * Returns the accepted route, or raises an error with the missing prerequisite.
-     * @param cx any context
-     * @param db the app database
-     * @param th the thread id
-     * @return the accepted route
-     * @throws IOException when the line, the cert, or the group is missing
-     */
-    static MlsLink mlink(Context cx, Db db, long th) throws IOException {
-            android.content.SharedPreferences sp = cx.getSharedPreferences(Cid.PRF, 0);
-            int sb = db.sbi(th);
-            if (sb < 0) {
-                sb = Tel.dsub(cx);
-                if (sb < 0) sb = android.telephony.SubscriptionManager.getDefaultSubscriptionId();
-            }
-            android.telephony.SubscriptionManager sm = cx.getSystemService(android.telephony.SubscriptionManager.class);
-            android.telephony.TelephonyManager tm = cx.getSystemService(android.telephony.TelephonyManager.class);
-            if (sb < 0 || sm == null || tm == null || sm.getActiveSubscriptionInfo(sb) == null)
-                throw new IOException("Choose an active sending line.");
-            String ms = Tel.line(cx, sm, tm.createForSubscriptionId(sb), sb);
-            if (ms.isEmpty()) throw new IOException("No phone number for the selected line.");
-            mreg(sp.getAll(), ms, System.currentTimeMillis() / 1000);
-            if (sp.getString(Tgm.ck("mls_chain", ms, Tgm.APP), "").isEmpty())
-                throw new IOException("The sending line needs an MLS certificate.");
-            MlsLink link = MlsLink.get(db,th,ms);
-            if (link == null) throw new IOException(MWAIT);
-            return link;
     }
 
     /**
@@ -1766,25 +1718,6 @@ public class RcsClient {
     }
 
     /**
-     * Sends text on the accepted MLS channel for this line and thread.
-     * @param cx any context
-     * @param db the app database
-     * @param th the thread id
-     * @param tx the text
-     * @param ur the attachment uri, or null
-     * @return the result text, a raw error on failure
-     */
-    static String msend(Context cx, Db db, long th, String tx, String ur) {
-        try {
-            MlsLink link = mlink(cx,db,th);
-            if (ur != null) return "No encrypted file-transfer channel. Nothing sent.";
-            return link.send(cx,db,tx);
-        } catch (IOException | java.security.GeneralSecurityException | RuntimeException ex) {
-            return "MLS send failed: " + Tgm.fe(cx, String.valueOf(ex.getMessage()));
-        }
-    }
-
-    /**
      * Checks whether this transport selection requires MLS before a send.
      * @param md the chat transport mode
      * @param fp the chat encryption pick
@@ -1838,19 +1771,6 @@ public class RcsClient {
     }
 
     /**
-     * Reads the local channel and its credentials without a network request.
-     * @param db the app database
-     * @param th the thread id
-     * @param ms the line number
-     * @param tk the RCS-scope token, or null
-     * @param sp the rcsc preferences
-     * @return true when the line has a token, a cert chain, and an accepted MLS group
-     */
-    static boolean alive(Db db, long th, String ms, byte[] tk, android.content.SharedPreferences sp) {
-        return tk != null && !sp.getString(Tgm.ck("mls_chain",ms,Tgm.APP),"").isEmpty() && MlsLink.get(db,th,ms) != null;
-    }
-
-    /**
      * Describes the next transport from local state. Just an accepted MLS channel gets an encryption label.
      * @param cx any context
      * @param db the app database
@@ -1881,8 +1801,7 @@ public class RcsClient {
             boolean pr = tk == null && md == Db.AUTO && !pinned(cx,db,th) && (!seen || ne)
                     || !many && rc.length == 1 && offer(cx,db,th,md,fp,tk) && nomls(cp)
                     || many && rc.length > 1 && fp == Db.PMLS && !seen && offer(cx,db,th,md,fp,tk) && groupCannotEncrypt(cp);
-            switch (RcsAuto.pick(md,ne ? Db.PNONE : fpq(cx,db,th,md,fp,pr),!ne && useq(db,th,md,seen,pr),!ne && alive(db,th,line.msis,tk,sp),tk != null,many,db.draft(th)[1] != null,cp)) {
-                case MLS: return db.draft(th)[1] == null ? "MLS encrypted RCS" : "Waiting for encrypted file transfer";
+            switch (RcsAuto.pick(md,ne ? Db.PNONE : fpq(cx,db,th,md,fp,pr),!ne && useq(db,th,md,seen,pr),tk != null,many,db.draft(th)[1] != null,cp)) {
                 case ETF: return "Legacy encryption selected";
                 case RCS: return md == Db.RCS && cp >= 0 && (cp & 1) == 0 ? (many ? "RCS without MLS, a member has no RCS" : "RCS without MLS, peer has no RCS") : "RCS without MLS";
                 case LOOK: return "Automatic: RCS when available, otherwise " + (many ? "MMS" : "SMS or MMS");
@@ -1986,11 +1905,9 @@ public class RcsClient {
             int md = amod(smode(db,th),fp,seen,sp.getInt("defmode",Db.AUTO));
             Tel ln = asub(cx,db,th);
             byte[] tk = areg(sp,ln.msis);
-            boolean live = alive(db,th,ln.msis,tk,sp);
             // Messages (fork): Settings > Messaging > End-to-end encryption off: an Automatic chat skips MLS and
             // legacy encryption and goes plain RCS (or SMS/MMS w/o RCS). A chat set to Encrypted keeps its setting.
             boolean ne = noE2ee(cx) && md == Db.AUTO;
-            if (ne) live = false;
             if (db.sbi(th) < 0) db.ssb(th,ln.sid);
             String[] pe = db.currentPeople(th); // Messages (fork): without the people who were removed from a group
             boolean many = pe.length > 1 || db.grp(th);
@@ -2065,8 +1982,8 @@ public class RcsClient {
                         if (gs && !setToEncrypted) db.sv("gsno:" + Db.ckey(gt), Long.toString(System.currentTimeMillis()));
                         mg = "";
                     } else {
-                    RcsAuto.Way wy = RcsAuto.pick(md,fp,seen,live,true,many,false,cp);
-                    if (wy == RcsAuto.Way.WAIT || wy == RcsAuto.Way.MLS) throw ex;
+                    RcsAuto.Way wy = RcsAuto.pick(md,fp,seen,true,many,false,cp);
+                    if (wy == RcsAuto.Way.WAIT) throw ex;
                     long un = pl(db.gv("mp:" + th), 0L);
                     if (un <= System.currentTimeMillis()) {
                         p("send: thread " + th + " not sent, MLS setup failed, asking to send w/o MLS: " + ex);
@@ -2078,14 +1995,14 @@ public class RcsClient {
             }
             // Messages (fork): a 1:1 chat set to Encrypted RCS that still has no encryption (the restart / setup
             // didn't work, or the peer shows no encryption support) asks before it switches to unencrypted RCS
-            if (setToEncrypted && mg.isEmpty() && !live && tk != null) {
+            if (setToEncrypted && mg.isEmpty() && tk != null) {
                 p("send: thread " + th + " is set to Encrypted RCS but can't be encrypted now, asking to switch to unencrypted RCS");
                 return CANT_ENCRYPT;
             }
             // Messages (fork): an encrypted group chat can't carry files yet, so a picture/file there asks first and,
             // only after "Send unencrypted" for this one message, goes as plain RCS. Nothing is downgraded w/o the
             // user's tap.
-            boolean enc = !mg.isEmpty() || live && (md == Db.AUTO || md == Db.E2EE) && fp != Db.PETF;
+            boolean enc = !mg.isEmpty();
             // Messages (fork): a 1:1 MLS chat sends pictures and files end-to-end encrypted, like Google
             // Messages / iPhones (FT-HTTP w/ <mls-file>); groups keep the old behavior
             if (ur != null && !mg.isEmpty() && !many && pe.length == 1 && tk != null && !sj && !ne) {
@@ -2153,10 +2070,9 @@ public class RcsClient {
                 }
                 if (pr) p("send: group thread " + th + " shared caps " + cp + ", no group encryption, sending " + ((cp & 1) != 0 ? "plain RCS" : "group MMS"));
             }
-            RcsAuto.Way way = RcsAuto.pick(md,ne ? Db.PNONE : fpq(cx,db,th,md,fp,pr),!ne && useq(db,th,md,seen,pr),live,tk!=null,many,ur!=null||sj,pr ? cp : -1);
-            if (way == RcsAuto.Way.MLS) return msend(cx,db,th,tx,ur);
+            RcsAuto.Way way = RcsAuto.pick(md,ne ? Db.PNONE : fpq(cx,db,th,md,fp,pr),!ne && useq(db,th,md,seen,pr),tk!=null,many,ur!=null||sj,pr ? cp : -1);
             if (way == RcsAuto.Way.WAIT && offer(cx,db,th,md,fp,tk)) return MWRN + NOTREADY;
-            if (way == RcsAuto.Way.WAIT) return why(cx,db,th,md,fp,tk,seen,live,pr,cp);
+            if (way == RcsAuto.Way.WAIT) return why(cx,db,th,md,fp,tk,seen,pr,cp);
             String ad = db.addr(th);
             boolean id = !db.loc(th) && ad.matches("[0-9a-f]{32}");
             if (pe.length == 0 || many && pe.length < 2 && !madeGroup) {
@@ -2168,11 +2084,10 @@ public class RcsClient {
                 np = RcsAuto.nums(cx,ln,pe);
                 if (cp < 0) cp = RcsAuto.capc(db,ln.msis,np,tk);
                 if (many && !db.rgid(th).isEmpty()) cp |= 1;
-                way = RcsAuto.pick(md,ne ? Db.PNONE : fpq(cx,db,th,md,fp,pr),!ne && useq(db,th,md,db.seen(th),pr),!ne && alive(db,th,ln.msis,tk,sp),true,many,ur!=null||sj,cp);
+                way = RcsAuto.pick(md,ne ? Db.PNONE : fpq(cx,db,th,md,fp,pr),!ne && useq(db,th,md,db.seen(th),pr),true,many,ur!=null||sj,cp);
             }
-            if (way == RcsAuto.Way.MLS) return msend(cx,db,th,tx,ur);
             if (way == RcsAuto.Way.WAIT && offer(cx,db,th,md,fp,tk)) return MWRN + NOTREADY;
-            if (way == RcsAuto.Way.WAIT) return why(cx,db,th,md,fp,tk,seen,live,pr,cp);
+            if (way == RcsAuto.Way.WAIT) return why(cx,db,th,md,fp,tk,seen,pr,cp);
             if (way == RcsAuto.Way.ETF) {
                 if (id || many || ur != null || pe.length != 1) return "Legacy encryption supports direct text only. Nothing sent.";
                 String to = RcsAuto.nums(cx,ln,pe)[0];
@@ -2410,13 +2325,13 @@ public class RcsClient {
      * instead of a bare "Waiting for encryption".
      * @return the result text, ending in "Nothing sent."
      */
-    static String why(Context cx, Db db, long th, int md, int fp, byte[] tk, boolean seen, boolean live,
+    static String why(Context cx, Db db, long th, int md, int fp, byte[] tk, boolean seen,
             boolean pr, int cp) {
         int sm = db.mode(th);
         p("send: thread " + th + " waits: mode " + md + " (stored " + sm + ", default "
                 + cx.getSharedPreferences(Cid.PRF, 0).getInt("defmode", Db.AUTO) + "), pathway " + fp
-                + ", pinned " + pinned(cx, db, th) + ", token " + (tk != null) + ", history " + seen + ", mls live "
-                + live + ", plain window " + plain(db, th, md) + ", peer w/o mls " + pr + ", caps " + cp);
+                + ", pinned " + pinned(cx, db, th) + ", token " + (tk != null) + ", history " + seen
+                + ", plain window " + plain(db, th, md) + ", peer w/o mls " + pr + ", caps " + cp);
         if (tk == null) return md == Db.RCS ? "This line needs an RCS registration. Nothing sent."
                 : "Waiting for RCS registration. Nothing sent.";
         if (md == Db.E2EE && nomls(cp)) return "The other phone has RCS but doesn't support RCS encryption (MLS), "

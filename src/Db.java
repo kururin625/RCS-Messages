@@ -355,60 +355,6 @@ final class Db extends SQLiteOpenHelper {
     }
 
     /**
-     * Stores one local MLS message once, and refuses a second row with the same id but other
-     * content. An inbound row starts unread and an outbound row starts read.
-     * @param t4     the local thread id
-     * @param ln     the line msisdn
-     * @param mid    the MLS message id
-     * @param sender the sender address, empty for this line
-     * @param body   the text body
-     * @param out    true for an outbound row
-     * @throws IllegalArgumentException when the message id is empty
-     * @throws IllegalStateException    when the id names a stored row with other content
-     */
-    void mrow(long t4, String ln, String mid, String sender, String body, boolean out) {
-        String line = Cid.nz(ln);
-        String id = Cid.nz(mid);
-        String from = Cid.nz(sender);
-        String text = Cid.nz(body);
-        if (id.isEmpty()) {
-            throw new IllegalArgumentException("message id is empty");
-        }
-        SQLiteDatabase d4 = getWritableDatabase();
-        d4.beginTransaction();
-        try {
-            Cursor c4 = d4.query("local_msg", new String[]{"sender", "body", "outgoing"},
-                    "tid=? AND line=? AND mid=?", new String[]{Long.toString(t4), line, id},
-                    null, null, null);
-            try {
-                if (c4.moveToFirst()) {
-                    if (!from.equals(c4.getString(0)) || !text.equals(c4.getString(1))
-                            || (out ? 1 : 0) != c4.getInt(2)) {
-                        throw new IllegalStateException("message id conflicts with stored content");
-                    }
-                } else {
-                    ContentValues cv = new ContentValues();
-                    cv.put("tid", Long.valueOf(t4));
-                    cv.put("line", line);
-                    cv.put("mid", id);
-                    cv.put("sender", from);
-                    cv.put("body", text);
-                    cv.put("outgoing", Integer.valueOf(out ? 1 : 0));
-                    cv.put("ts", Long.valueOf(System.currentTimeMillis()));
-                    cv.put("rd", Integer.valueOf(out ? 1 : 0));
-                    d4.insertOrThrow("local_msg", null, cv);
-                }
-            } finally {
-                c4.close();
-            }
-            d4.setTransactionSuccessful();
-        } finally {
-            d4.endTransaction();
-        }
-        fire();
-    }
-
-    /**
      * Sets the one listener that hears each change of the shown history.
      * It runs on the thread that made the change, after a local row lands, a provider row
      * lands, a receipt lands, a reaction changes, the read state changes or a row goes.
