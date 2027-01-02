@@ -50,6 +50,7 @@ final class WhatsNew {
         {"group", "Group chats with mixed phones", "A new group works over RCS when not every phone in it supports group encryption.", null},
         {"location-off", "Photos without the place", "Photos and videos you send no longer tell where they were taken.", "priv"},
         {"download", "Files from strangers wait", "RCS files from people who aren't in your contacts only download when you tap them.", null},
+        {"lock", "Stricter encryption", "Nobody else can get into an encrypted 1:1 chat, and people who join an encrypted group show up in the chat.", null},
     };
 
     private static final String[] FIXES = {
@@ -63,6 +64,7 @@ final class WhatsNew {
         "A scheduled message only shows in its own chat.",
         "Blocking someone also blocks their RCS messages.",
         "A slow download doesn't hold up your other messages.",
+        "A badly made message can't freeze RCS anymore.",
         "The Register button tries right away instead of waiting.",
     };
 
