@@ -23,9 +23,9 @@ final class RcsFt {
     /** The largest file downloaded right away. */
     static final long MAX = 50L * 1024 * 1024;
 
-    private static final Pattern INFO = Pattern.compile(
-            "<(?:[A-Za-z0-9_.-]+:)?file-info\\b([^>]*)>(.*?)</(?:[A-Za-z0-9_.-]+:)?file-info>", Pattern.DOTALL);
-    private static final Pattern DATA = Pattern.compile("<(?:[A-Za-z0-9_.-]+:)?data\\b([^>]*)/?>", Pattern.DOTALL);
+    private static final Pattern INFO = Pattern.compile("<(?:[A-Za-z0-9_.-]+:)?file-info\\b([^<>]*)>");
+    private static final Pattern INFO_END = Pattern.compile("</(?:[A-Za-z0-9_.-]+:)?file-info>");
+    private static final Pattern DATA = Pattern.compile("<(?:[A-Za-z0-9_.-]+:)?data\\b([^<>]*)/?>");
 
     private RcsFt() {}
 
@@ -57,10 +57,10 @@ final class RcsFt {
      * @return the entry, or null when the document names no file link
      */
     static Info parse(String xml) {
-        Matcher m = INFO.matcher(xml);
+        Matcher m = INFO.matcher(xml), close = INFO_END.matcher(xml);
         Info fb = null;
-        while (m.find()) {
-            String at = m.group(1), in = m.group(2);
+        for (int from = 0; m.find(from) && close.find(m.end()); from = close.end()) {
+            String at = m.group(1), in = xml.substring(m.end(), close.start());
             String ty = attr(at, "type");
             Info f = new Info();
             f.name = un(nz(Tgm.xtag(in, "file-name")));

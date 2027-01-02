@@ -370,7 +370,7 @@ final class NewChatPage {
         String number = contactsFor.isEmpty() ? null : Main.a4num(contactsFor);
         if (number == null || number.isEmpty()) return false;
         for (Contact contact : contacts) {
-            if (number.indexOf('@') < 0 && PhoneNumberUtils.compare(contact.number, number)) return false; // with or without the country code
+            if (number.indexOf('@') < 0 && Numbers.same(cx, contact.number, number)) return false; // with or without the country code
         }
         boolean mail = number.indexOf('@') > 0;
         String shown = mail ? number : You.phone(number);

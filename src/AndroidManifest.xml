@@ -209,6 +209,11 @@
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <service
+            android:name="dev.oddbyte.jivingjibe.HeldFile$Job"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
             android:name="dev.oddbyte.jivingjibe.RcsKeep$Job"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />

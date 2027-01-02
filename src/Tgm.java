@@ -3085,9 +3085,15 @@ final class Tgm {
      * @return the text, or null when absent
      */
     static String xtag(String xml, String nm) {
+        // Messages (fork): only the opening tag is a pattern. One pattern for all of it took hours on a long run of spaces
         java.util.regex.Matcher m4 = XPT.computeIfAbsent(nm, k4 -> java.util.regex.Pattern.compile(
-                "<(?:[A-Za-z0-9_.-]+:)?" + k4 + "(?:\\s[^>]*)?>\\s*([^<]*?)\\s*</")).matcher(xml);
-        return m4.find() ? m4.group(1) : null;
+                "<(?:[A-Za-z0-9_.-]+:)?" + k4 + "(?:\\s[^<>]*)?>")).matcher(xml);
+        while (m4.find()) {
+            int end = xml.indexOf('<', m4.end());
+            if (end < 0) return null;
+            if (xml.startsWith("</", end)) return xml.substring(m4.end(), end).trim();
+        }
+        return null;
     }
 
     private static final java.util.concurrent.ConcurrentHashMap<String, java.util.regex.Pattern> XPT =

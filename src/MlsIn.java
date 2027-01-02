@@ -127,6 +127,16 @@ final class MlsIn {
         default long chatOf(long px) {
             return px;
         }
+
+        /**
+         * Messages (fork): tells if a message is opened, so the encryption stays in step, but not kept.
+         * @param from the sender in E.164
+         * @param grid the group id, or an empty string for a 1:1 chat
+         * @return true for a blocked person in a 1:1 chat
+         */
+        default boolean drops(String from, String grid) {
+            return false;
+        }
     }
 
     /** Sends the sink calls to the app database. */
@@ -135,6 +145,11 @@ final class MlsIn {
         @Override
         public long chatOf(long px) {
             return dbh.chatOf(px);
+        }
+
+        @Override
+        public boolean drops(String from, String grid) {
+            return grid.isEmpty() && Numbers.blocked(cx, from);
         }
 
         /** Messages (fork): stores an encrypted reaction on its target row, like a plain RCS reaction. */
@@ -562,15 +577,21 @@ final class MlsIn {
             return inid;
         }
         String msid = wire.id != null ? wire.id : inid;
+        boolean blocked = grid.isEmpty() && Numbers.blocked(cx, addr); // Messages (fork)
         try {
             Lin lctx = open(cx, g4.msis());
             String ack = app(lctx, new Dbs(cx, db, sb), inid, addr, grid, wire);
             clr(db, g4, tk, g4.msis(), msid, wire.orig);
+            if (blocked) return ack; // Messages (fork): no receipt for a blocked person
             String rto = grid.isEmpty() ? addr : grid;
             if (!Tgm.rcon(cx, Db.RDLV, rto)) RcsClient.p("receipt: delivered is off for " + rto);
             else dlv(g4, tk, lctx, rto, msid, wire);
             return ack;
         } catch (IOException | GeneralSecurityException | RuntimeException ex) {
+            if (blocked) { // Messages (fork): nothing to try again or to report back
+                RcsClient.p("mls in: message " + inid + " from a blocked number didn't open, dropped");
+                return inid;
+            }
             flog(inid, addr, grid, wire, "stored for local retry", ex);
             return stow(cx, db, g4.msis(), inid, addr, grid, wire, sb);
         }
@@ -673,6 +694,10 @@ final class MlsIn {
             }
             String msid = wire.id != null ? wire.id : inid;
             String rto = grid.isEmpty() ? addr : grid;
+            if (grid.isEmpty() && Numbers.blocked(cx, addr)) { // Messages (fork): blocked since it was stored
+                db.del(key);
+                return;
+            }
             try {
                 Lin lctx = open(cx, line);
                 app(lctx, new Dbs(cx, db, sb), inid, addr, grid, wire);
@@ -938,6 +963,12 @@ final class MlsIn {
         // the chat as text. The header names (no values) are logged so a new peer's format shows in a shared log.
         if (appm.headers.length > 0) RcsClient.p("mls in: " + msid + " inner headers " + headerNames(appm.headers));
         if (wire.outer.length > 0) RcsClient.p("mls in: " + msid + " outer headers " + headerNames(wire.outer));
+        if (sink.drops(addr, grid)) {
+            RcsClient.p("mls in: " + msid + " from a blocked number, dropped");
+            lctx.stor.receive(lctx.line, CHAT, snap.revision(), outs[0], utf8("c:r:" + msid), new byte[0], "");
+            flush(lctx, sink);
+            return inid;
+        }
         String[][] allHeaders = java.util.stream.Stream.concat(java.util.Arrays.stream(appm.headers),
                 java.util.Arrays.stream(wire.outer)).toArray(String[][]::new);
         String[] reaction = Tgm.reaction(allHeaders, appm.text);

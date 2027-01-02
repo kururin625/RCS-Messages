@@ -309,7 +309,7 @@ final class Db extends SQLiteOpenHelper {
             while (c.moveToNext()) {
                 String[] people = rset(c.getString(1), addresses);
                 if (people.length != 1) continue;
-                if (mail ? number.equalsIgnoreCase(people[0]) : android.telephony.PhoneNumberUtils.compare(cx, number, people[0])) return chatOf(c.getLong(0));
+                if (mail ? number.equalsIgnoreCase(people[0]) : Numbers.same(cx, number, people[0])) return chatOf(c.getLong(0));
             }
         }
         return 0L;

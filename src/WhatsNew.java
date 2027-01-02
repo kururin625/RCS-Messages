@@ -61,6 +61,8 @@ final class WhatsNew {
         "Scheduled messages don't get stuck when the app closes while sending.",
         "You can add people to groups you made, and Details shows who's really in them.",
         "A scheduled message only shows in its own chat.",
+        "Blocking someone also blocks their RCS messages.",
+        "A slow download doesn't hold up your other messages.",
         "The Register button tries right away instead of waiting.",
     };
 

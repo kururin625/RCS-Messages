@@ -3430,6 +3430,12 @@ public class RcsClient {
                     + " for " + rm + (off ? ", receive delivered is off" : hit ? "" : ", which names no local row"));
             return id;
         }
+        // Messages (fork): what a blocked person sends 1:1 is acknowledged, so it doesn't come back, and dropped: no
+        // message, file, reaction, typing state or receipt. Groups stay as they are, others are in them too.
+        if (gi.isEmpty() && Numbers.blocked(cx, ad)) {
+            p("pull: " + id + " from a blocked number, dropped");
+            return id;
+        }
         byte[] ty = pbl(pb, Tgm.TYP);
         if (ty.length > 0) {
             if (own(cx, ad)) {
@@ -3481,12 +3487,12 @@ public class RcsClient {
             }
         }
         // Messages (fork): an RCS file transfer (picture, video, voice message, file) carries only a link to the
-        // file; download it and store the row with the file. A failed download leaves the message on the server
-        // (no ack) for 2 more deliveries, then stores a note instead of an empty "Can't show this message" row.
-        String fu = null, fm = null;
+        // file. The row is stored with the link, so a slow file server never holds up the messages behind it. A
+        // contact's file then downloads by itself, anyone else's waits for a tap (see HeldFile)
         byte[] mfb = null; // Messages (fork): the <mls-file> MLS message of a decrypted encrypted file, for its receipt
         String mfe = null;
-        String held = null; // Messages (fork): the link of a file that waits for a tap (see HeldFile)
+        String held = null; // Messages (fork): the link of the file, stored next to the row
+        String fileLabel = null; // Messages (fork): what the notification calls a file that downloads by itself
         if (tx.isEmpty() && wt == Db.WRCS) {
             String fd = RcsFt.doc(pb);
             if (!fd.isEmpty()) {
@@ -3512,48 +3518,26 @@ public class RcsClient {
                                 mfe = era;
                                 byte[] sec = MlsIn.fileInfo(cx, db, g4.msis(), id, ad, mlm, era, eau);
                                 MlsMedia.FileInfo inf = RcsFt.info(sec);
-                                if (waits) {
-                                    if (inf.file == null) throw new IllegalArgumentException("the file key payload names no file");
-                                    held = HeldFile.pack(g4.msis(), fi, inf.file.contentType, sec);
-                                    tx = HeldFile.note(inf.file.contentType, fi.size);
-                                    wt = Db.WMLS;
-                                } else {
-                                RcsFt.Got gf = RcsFt.open(cx, fi, inf.file, tk);
-                                fu = gf.uri;
-                                fm = gf.type;
+                                if (inf.file == null) throw new IllegalArgumentException("the file key payload names no file");
+                                held = HeldFile.pack(g4.msis(), fi, inf.file.contentType, sec, !waits);
+                                tx = HeldFile.note(inf.file.contentType, fi.size);
+                                if (!waits) fileLabel = RcsFt.label(inf.file.contentType);
                                 wt = Db.WMLS;
-                                db.del("ftn:" + id);
-                                db.del("fk:" + id); // the file keys are only needed until the file is open
-                                p("ft: " + id + " from " + ad + ", encrypted " + fm + " received and decrypted");
-                                }
                             } catch (java.security.GeneralSecurityException | IllegalArgumentException | IllegalStateException e7) {
                                 err("ft: couldn't open the encrypted file " + id, e7);
                                 db.del("fk:" + id);
                                 tx = "Encrypted picture or file that Messages couldn't open. Ask them to send it again.";
                             }
-                        } else if (waits && !RcsFt.encrypted(fi.type)) {
-                            held = HeldFile.pack(g4.msis(), fi, fi.type, null);
-                            tx = HeldFile.note(fi.type, fi.size);
-                        } else if (waits) {
+                        } else if (RcsFt.encrypted(fi.type)) {
                             tx = "Encrypted picture or file. Messages can't open these yet."; // no keys came w/ it
                         } else {
-                        RcsFt.Got gf = RcsFt.fetch(cx, fi, tk);
-                        fu = gf.uri;
-                        fm = gf.type;
-                        db.del("ftn:" + id);
-                        p("ft: " + id + " from " + ad + ", " + fm + " received");
-                        if (RcsFt.encrypted(fm)) {
-                            // Messages (fork): the file is end-to-end encrypted and can't be opened yet; say so
-                            // instead of showing the ciphertext as a broken attachment (the download stays on disk)
-                            p("ft: " + id + " is end-to-end encrypted, kept at " + gf.uri + ", shown as a note");
-                            fu = null;
-                            fm = null;
-                            tx = "Encrypted picture or file. Messages can't open these yet.";
-                        }
+                            held = HeldFile.pack(g4.msis(), fi, fi.type, null, !waits);
+                            tx = HeldFile.note(fi.type, fi.size);
+                            if (!waits) fileLabel = RcsFt.label(fi.type);
                         }
                     } catch (IOException | RuntimeException | java.security.GeneralSecurityException e4) {
                         int n = (int) pl(db.gv("ftn:" + id), 0L) + 1;
-                        err("ft: download " + n + " of 3 failed for " + id + " from " + ad, e4);
+                        err("ft: try " + n + " of 3 to store the file of " + id + " from " + ad, e4);
                         if (n < 3) {
                             db.sv("ftn:" + id, Integer.toString(n));
                             return null;
@@ -3565,29 +3549,30 @@ public class RcsClient {
                 }
             }
         }
-        if (tx.isEmpty() && fu == null) p("pull: " + id + " type " + ity + " from " + ad + " has no text, part type " + pct(pb));
+        if (tx.isEmpty()) p("pull: " + id + " type " + ity + " from " + ad + " has no text, part type " + pct(pb));
         p("pull: " + id + " from " + ad + ", " + tx.length() + " chars"
-                + (wt == Db.WETF ? ", etouffee" : "") + (fu != null ? ", with a file" : ""));
+                + (wt == Db.WETF ? ", etouffee" : "") + (held != null ? ", with a file" : ""));
         long th = gi.isEmpty() ? db.tid(ad, 0) : db.tid(gi, 1);
         if (sb >= 0) {
             db.ssb(th, sb);
         }
         long ts = System.currentTimeMillis();
-        String key = db.add(th, 0, tx, ts, wt, 0, fu, fm, ad);
+        String key = db.add(th, 0, tx, ts, wt, 0, null, null, ad);
         if (held != null) {
             db.sv(HeldFile.KEY + key, held);
             db.del("fk:" + id); // the keys are in the held entry now
             db.del("ftn:" + id);
-            p("ft: " + id + " from " + ad + ", who isn't a contact, waits for a tap as " + key);
+            p("ft: " + id + " from " + ad + (fileLabel != null ? " downloads as " : ", who isn't a contact, waits for a tap as ") + key);
         }
         db.lnk(id, key);
+        if (fileLabel != null) HeldFile.downloadWaiting(cx); // only now: the message counts as received, whatever happens here
         // Messages (fork): a reaction that came only as its text (an iPhone's "Reacted 😹 to ...") goes on the
         // quoted message and its text row is hidden, the same as an SMS reaction
-        String[] textReaction = fu == null && !tx.isEmpty() ? Tgm.smsReaction(tx) : null;
+        String[] textReaction = held == null && !tx.isEmpty() ? Tgm.smsReaction(tx) : null;
         boolean reactedByText = textReaction != null && !db.reactText(th, key, ad, textReaction[0], textReaction[1],
                 "1".equals(textReaction[2]), ts).isEmpty();
         if (reactedByText) p("pull: " + id + " from " + ad + ", reaction read from its words, thread " + th);
-        else Notify.message(cx, th, ad, !tx.isEmpty() ? tx : fu != null ? RcsFt.label(fm) : Chat.NOSHOW, ts, id);
+        else Notify.message(cx, th, ad, fileLabel != null ? fileLabel : tx.isEmpty() ? Chat.NOSHOW : tx, ts, id);
         db.lnk(ci, key);
         String rp = Tgm.replyId(hs);
         if (!rp.isEmpty()) db.setReplyWire(key, rp);

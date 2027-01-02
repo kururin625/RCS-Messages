@@ -16,17 +16,21 @@ import java.util.zip.CRC32;
  * metadata on media, on by default). The picture itself, its rotation, date and camera data stay as they are, and nothing is encoded again:
  * only the bytes that hold the location are blanked. The file on the phone isn't touched, just the copy that's sent.
  * <p>
- * Covered: the GPS block of Exif data (JPEG, PNG, WebP, HEIC, AVIF, TIFF / DNG), GPS fields in XMP text, and the
- * location entries of MP4 / MOV / 3GP files, also of the short video inside a motion photo.
+ * Covered: the GPS block of Exif data (JPEG, PNG, WebP, HEIC, AVIF, TIFF / DNG), GPS fields and place names in XMP text,
+ * the place names photo editors write (IPTC), and the location entries of MP4 / MOV / 3GP files, also of the short video inside a motion photo.
  */
 final class LocationData {
     private static final String KEEP = "keep_location";
     private static final byte[] EXIF = {'E', 'x', 'i', 'f', 0, 0};
-    private static final int TAG_GPS = 0x8825, TAG_EXIF = 0x8769, TAG_SUB = 0x14a;
+    private static final int TAG_GPS = 0x8825, TAG_EXIF = 0x8769, TAG_SUB = 0x14a, TAG_IPTC = 0x83bb;
     /** Bytes per value of each Exif value type (index = type number). */
     private static final int[] TYPE_SIZE = {0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8, 4};
     private static final int MAX_XMP = 1 << 20;
-    private static final String XMP_NAME = "[A-Za-z0-9_-]+:[A-Za-z0-9_-]*(?:GPS|Gps|[Ll]atitude|[Ll]ongt?itude)[A-Za-z0-9_-]*";
+    private static final String XMP_NAME = "(?:[A-Za-z0-9_-]+:[A-Za-z0-9_-]*(?:GPS|Gps|[Ll]atitude|[Ll]ongt?itude)[A-Za-z0-9_-]*"
+            + "|photoshop:(?:City|State|Country)|Iptc4xmpCore:(?:Location|CountryCode)"
+            + "|Iptc4xmpExt:(?:LocationShown|LocationCreated|City|Sublocation|ProvinceState|CountryName|CountryCode|WorldRegion|LocationName|LocationId))";
+    /** The IPTC fields of record 2 that name a place: location code and name, city, part of the city, state, country code, country. */
+    private static final int[] IPTC_PLACES = {26, 27, 90, 92, 95, 100, 101};
     private static final Pattern XMP_ATTR = Pattern.compile(XMP_NAME + "\\s*=\\s*(?:\"[^\"]*\"|'[^']*')");
     private static final Pattern XMP_ELEMENT = Pattern.compile("<(" + XMP_NAME + ")(?:\\s[^>]*)?(?:/>|>.*?</\\1\\s*>)", Pattern.DOTALL);
 
@@ -172,6 +176,7 @@ final class LocationData {
             }
         }
         xmp(b, 0, b.length);
+        if (!isBoxes(b)) photoshop(b);
         if (isBoxes(b)) boxes(b, 0, b.length, 0);
         // the video of a motion photo sits behind the picture
         byte[] ftyp = {'f', 't', 'y', 'p'};
@@ -220,6 +225,10 @@ final class LocationData {
                 if (n == 1) directory(b, base, end, v, le, depth + 1);
                 else for (int i = 0; i < Math.min(n, 16) && base + v + i * 4L + 4 <= end; i++)
                     directory(b, base, end, u32(b, (int) (base + v + i * 4L), le), le, depth + 1);
+            } else if (tag == TAG_IPTC) {
+                int type = u16(b, e + 2, le);
+                long size = n * (type < TYPE_SIZE.length ? TYPE_SIZE[type] : 1);
+                if (size > 4 && base + v + size <= end) iptc(b, (int) (base + v), (int) (base + v + size));
             } else if (tag == TAG_GPS) {
                 blankDirectory(b, base, end, v, le);
                 // the entry itself goes too: the later ones (and the link to the next directory) move up
@@ -270,6 +279,30 @@ final class LocationData {
                 Matcher m = p.matcher(text);
                 while (m.find()) Arrays.fill(b, at + m.start(), at + m.end(), (byte) ' ');
             }
+        }
+    }
+
+    // ------------------------------------------------------------------ IPTC (place names from photo editors)
+
+    /** Finds the IPTC blocks photo editors add, and blanks the place names in them. */
+    private static void photoshop(byte[] b) {
+        byte[] head = {'8', 'B', 'I', 'M', 4, 4};
+        for (int at = find(b, head, 0); at >= 0; at = find(b, head, at + 1)) {
+            if (at + 7 > b.length) return;
+            int name = 1 + (b[at + 6] & 255), data = at + 6 + name + (name & 1); // the name is padded to an even length
+            if (data + 4 > b.length) return;
+            long size = u32(b, data, false);
+            iptc(b, data + 4, (int) Math.min(b.length, data + 4 + size));
+        }
+    }
+
+    /** Goes through a row of IPTC fields, and fills the ones that name a place w/ spaces. */
+    private static void iptc(byte[] b, int from, int to) {
+        for (int at = from; at + 5 <= to && b[at] == 0x1c; ) {
+            int record = b[at + 1] & 255, field = b[at + 2] & 255, size = u16(b, at + 3, false), data = at + 5;
+            if (size > 0x7fff || data + size > to) return;
+            if (record == 2) for (int place : IPTC_PLACES) if (field == place) Arrays.fill(b, data, data + size, (byte) ' ');
+            at = data + size;
         }
     }
 
