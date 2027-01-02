@@ -683,13 +683,11 @@ public final class RcsKeep {
     }
 
     /**
-     * Messages (fork): the raw mode of the SIM check appop. Android 11 doesn't have that appop and throws on its name,
-     * which crashed the app on every start there.
+     * Messages (fork): the raw mode of the SIM check appop.
      * @param cx any context
-     * @return the AppOpsManager mode, MODE_ERRORED when this Android has no such appop
+     * @return the AppOpsManager mode
      */
     static int iccMode(Context cx) {
-        if (Build.VERSION.SDK_INT < 31) return AppOpsManager.MODE_ERRORED;
         return cx.getSystemService(AppOpsManager.class).unsafeCheckOpNoThrow(
                 "android:use_icc_auth_with_device_identifier",
                 android.os.Process.myUid(), cx.getPackageName());
@@ -704,8 +702,7 @@ public final class RcsKeep {
      * @return true when the line needs the appop and the appop is off
      */
     static boolean blk(Context cx, String ms) {
-        // Messages (fork): nobody can turn on an appop that Android 11 doesn't have, so no page asks for it there
-        return Build.VERSION.SDK_INT >= 31 && cx.getSharedPreferences(Cid.PRF, 0).getBoolean(Tel.ICCN + ms, false) && !icc(cx);
+        return cx.getSharedPreferences(Cid.PRF, 0).getBoolean(Tel.ICCN + ms, false) && !icc(cx);
     }
 
     /**

@@ -602,7 +602,7 @@ final class RcsTrust {
         Pi p = new Pi();
         Der v = seq.child(0x02);
         p.vraw = v.raw();
-        p.vendor = exactInt(v.big());
+        p.vendor = v.big().intValueExact();
         p.valid = seq.child(0x30).raw();
         Der val = new Der(p.valid).child(0x30);
         p.nb = time(val.any());
@@ -741,23 +741,11 @@ final class RcsTrust {
      * @throws IOException              when the ext doesn't parse
      * @throws GeneralSecurityException when the ID is invalid
      */
-    /**
-     * Messages (fork): BigInteger.intValueExact without it (that method is Android 12+, Android 11 crashed in the
-     * encryption certificate checks).
-     * @param b the number
-     * @return the number as an int
-     * @throws ArithmeticException when it doesn't fit an int, like intValueExact
-     */
-    private static int exactInt(java.math.BigInteger b) {
-        if (b.bitLength() > 31) throw new ArithmeticException("BigInteger out of int range");
-        return b.intValue();
-    }
-
     private static int integer(X509Certificate c, String oid) throws IOException, GeneralSecurityException {
         Der top = ext(c, oid);
         Der n = top.child(0x02);
         if (!top.end() || n.big().signum() < 0) throw new GeneralSecurityException("invalid vendor ID extension");
-        return exactInt(n.big());
+        return n.big().intValueExact();
     }
     /**
      * Reads the value of a cert ext.

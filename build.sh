@@ -36,10 +36,10 @@ echo "droidbard $(git -C "$DB" rev-parse --short HEAD)"
 
 for abi in $ABIS; do
     case $abi in
-        arm64-v8a) rt=aarch64-linux-android; cl=aarch64-linux-android30-clang ;;
-        armeabi-v7a) rt=armv7-linux-androideabi; cl=armv7a-linux-androideabi30-clang ;;
-        x86_64) rt=x86_64-linux-android; cl=x86_64-linux-android30-clang ;;
-        x86) rt=i686-linux-android; cl=i686-linux-android30-clang ;;
+        arm64-v8a) rt=aarch64-linux-android; cl=aarch64-linux-android31-clang ;;
+        armeabi-v7a) rt=armv7-linux-androideabi; cl=armv7a-linux-androideabi31-clang ;;
+        x86_64) rt=x86_64-linux-android; cl=x86_64-linux-android31-clang ;;
+        x86) rt=i686-linux-android; cl=i686-linux-android31-clang ;;
     esac
     ev=$(echo "$rt" | tr 'a-z-' 'A-Z_')
     export "CARGO_TARGET_${ev}_LINKER=$TB/$cl"
@@ -55,12 +55,12 @@ rm -rf "$T"
 mkdir -p "$T/cls" "$T/dex" "$T/gen"
 "$BT/aapt2" compile --dir src/res -o "$T/res.zip"
 "$BT/aapt2" link -I "$AJ" --manifest src/AndroidManifest.xml --rename-manifest-package app.kururin.messages -o "$T/base.apk" --java "$T/gen" \
-    --min-sdk-version 30 --target-sdk-version 36 --version-code "${VERSION_CODE:-$VC}" --version-name "${VERSION_NAME:-$VN}" \
+    --min-sdk-version 31 --target-sdk-version 36 --version-code "${VERSION_CODE:-$VC}" --version-name "${VERSION_NAME:-$VN}" \
     -A src/assets "$T/res.zip"
 mapfile -t JS < <({ ls src/*.java; find "$DB/java" "$T/gen" -name '*.java'; } | LC_ALL=C sort)
 javac -nowarn --release 17 -cp "$AJ" -d "$T/cls" "${JS[@]}"
 find "$T/cls" -name '*.class' | LC_ALL=C sort > "$T/cls.txt"
-"$BT/d8" --output "$T/dex" --lib "$AJ" --min-api 30 @"$T/cls.txt"
+"$BT/d8" --output "$T/dex" --lib "$AJ" --min-api 31 @"$T/cls.txt"
 (cd "$T/dex" && zip -q -X ../base.apk classes*.dex)
 
 # Messages: one APK w/ the native code of every phone type, instead of one APK per type

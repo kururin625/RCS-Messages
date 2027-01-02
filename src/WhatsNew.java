@@ -42,6 +42,7 @@ final class WhatsNew {
     /** Something new: the icon, the title, a sentence, and the settings page that has it (or null). */
     private static final String[][] HIGHLIGHTS = {
         {"chat", "Pick your bubbles", "Classic shows the time inside every bubble. Minimal keeps them clean.", "bubbles"},
+        {"group", "New conversation page", "Tap a contact to open the chat, or pick several people for a group.", null},
         {"location-off", "Photos without the place", "Photos and videos you send no longer tell where they were taken.", "priv"},
         {"download", "Files from strangers wait", "RCS files from people who aren't in your contacts only download when you tap them.", null},
     };
@@ -50,8 +51,7 @@ final class WhatsNew {
         "Pictures shared to one person can't end up in another chat anymore.",
         "A deleted chat that gets a new message isn't erased after 30 days anymore.",
         "Picture messages with unusual text encodings aren't lost anymore.",
-        "On Android 11 to 13, received picture and RCS messages show up now.",
-        "The app opens on Android 11 again.",
+        "On Android 12 and 13, received picture and RCS messages show up now.",
         "A missing contact photo doesn't crash the app anymore.",
         "Scheduled messages don't get stuck when the app closes while sending.",
         "The Register button tries right away instead of waiting.",

@@ -2256,6 +2256,10 @@ final class Chat {
         String s = tp.length == 1 ? host.name(tp[0]) + " is typing"
                 : tp.length == 2 ? host.name(tp[0]) + " and " + host.name(tp[1]) + " are typing"
                 : tp.length + " people are typing";
+        if (You.on) { // Messages (fork): only the dots here, the chat list has the words; screen readers still say them
+            typingText.setVisibility(View.GONE);
+            typingRow.setContentDescription(s);
+        }
         typingText.setText(s);
     }
 
@@ -4515,8 +4519,7 @@ final class Chat {
     /** Starts a voice recording, AAC in an m4a file under files/shared/voice. */
     private void record() {
         if (rec != null || !on) return;
-        // Messages (fork): MediaRecorder(Context) is Android 12+, Android 11 crashed on voice recording
-        MediaRecorder mr = Build.VERSION.SDK_INT >= 31 ? new MediaRecorder(ac) : new MediaRecorder();
+        MediaRecorder mr = new MediaRecorder(ac);
         try {
             recFile = Shared.make(ac, "voice", "m4a");
             mr.setAudioSource(MediaRecorder.AudioSource.MIC);

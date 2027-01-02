@@ -294,6 +294,28 @@ final class Db extends SQLiteOpenHelper {
     }
 
     /**
+     * Messages (fork): finds the chat that already has messages with one person, so New conversation opens it
+     * instead of an empty second one. It creates nothing.
+     * @param number the person's number or email address
+     * @return the chat id, or 0 when there are no messages yet
+     */
+    long chatWith(String number) {
+        long own = lfind(number);
+        if (own != 0L && seen(own)) return own;
+        boolean mail = number.indexOf('@') > 0;
+        try (Cursor c = cx.getContentResolver().query(CV, new String[]{"_id", "recipient_ids"}, "message_count>0", null, "date DESC")) {
+            if (c == null) return 0L;
+            java.util.Map<String, String> addresses = cmap();
+            while (c.moveToNext()) {
+                String[] people = rset(c.getString(1), addresses);
+                if (people.length != 1) continue;
+                if (mail ? number.equalsIgnoreCase(people[0]) : android.telephony.PhoneNumberUtils.compare(cx, number, people[0])) return chatOf(c.getLong(0));
+            }
+        }
+        return 0L;
+    }
+
+    /**
      * Messages (fork): the chat that shows a provider thread: its local chat when one links it (kv pxr:),
      * else the thread itself. Typing states are kept under this id, the one the chat screen and the chat list use.
      * @param px the provider thread id

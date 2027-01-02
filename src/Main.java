@@ -3107,11 +3107,13 @@ public final class Main extends Activity implements Chat.Host {
      * A forward or a share keeps its text and file in fwdText and fwdUri until the chat opens.
      */
     private void newChat() {
+        if (You.on) { // Messages (fork): the Material You look has its own page
+            newConversation();
+            return;
+        }
         int u = UiHelper.unit(this);
         LinearLayout cl = UiHelper.column(this);
-        boolean adding = addPeopleThread >= 0; // Messages (fork): this is the "Add people" screen of a group
-        cl.addView(UiHelper.bar(this, this::back, "Back", null, adding ? "Add people" : fwdText != null || fwdUri != null ? "Send to"
-                : You.on ? "New conversation" : "New chat"));
+        cl.addView(UiHelper.bar(this, this::back, "Back", null, fwdText != null || fwdUri != null ? "Send to" : "New chat"));
         LinearLayout bd = UiHelper.column(this);
         bd.setPadding(0, 0, 0, 16 * u);
         EditText f = UiHelper.field(this, "Name or number");
@@ -3119,13 +3121,8 @@ public final class Main extends Activity implements Chat.Host {
         f.setSingleLine(true);
         f.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_FULLSCREEN);
         f.setContentDescription("To");
-        TextView tol = UiHelper.label(this, "To", f);
-        side(bd, tol, 8);
+        side(bd, UiHelper.label(this, "To", f), 8);
         side(bd, f, 4);
-        if (You.on) {
-            tol.setVisibility(View.GONE);
-            f.setHint("To:  Type name or phone number");
-        }
         toErr = UiHelper.text(this, "", UiHelper.ERROR, false);
         toErr.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         toErr.setVisibility(View.GONE);
@@ -3133,26 +3130,12 @@ public final class Main extends Activity implements Chat.Host {
         LinearLayout pk = UiHelper.column(this);
         side(bd, pk, 8);
         trows(pk);
-        if (!adding) put(bd, sims(NEW, 0, "With", this::newChat), 8, true);
-        UiHelper.Press go = UiHelper.button(this, adding ? "Add" : fwdText != null || fwdUri != null ? "Send" : "Start chat", null, UiHelper.PRIMARY, UiHelper.LINK, this::start);
-        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(You.on ? -1 : -2, -2);
+        put(bd, sims(NEW, 0, "With", this::newChat), 8, true);
+        UiHelper.Press go = UiHelper.button(this, fwdText != null || fwdUri != null ? "Send" : "Start chat", null, UiHelper.PRIMARY, UiHelper.LINK, this::start);
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(-2, -2);
         gp.topMargin = 16 * u;
-        if (!You.on) gp.setMarginStart(16 * u);
-        if (You.on) {
-            gp.topMargin = You.dp(this, 12);
-            gp.setMarginStart(You.dp(this, 16));
-            gp.setMarginEnd(You.dp(this, 16));
-            go.setMinHeight(You.dp(this, 44));
-            go.setPadding(0, 0, 0, 0);
-        }
-        if (You.on) {
-            gp.width = -2;
-            gp.gravity = Gravity.END;
-            go.setPadding(You.dp(this, 24), 0, You.dp(this, 24), 0);
-            goBtn = go;
-        }
+        gp.setMarginStart(16 * u);
         bd.addView(go, gp);
-        gshow();
         bd.addView(UiHelper.header(this, "Suggestions"));
         LinearLayout sg = UiHelper.column(this);
         side(bd, sg, 0);
@@ -3192,31 +3175,88 @@ public final class Main extends Activity implements Chat.Host {
             public void afterTextChanged(Editable s) {
                 if (toErr.getVisibility() == View.VISIBLE) terr("");
                 sugq(sg, pk, s.toString().trim());
-                gshow();
             }
         });
-        cl.addView(UiHelper.scroll(this, You.cards(bd)), new LinearLayout.LayoutParams(-1, 0, 1f));
-        You.small = true;
+        cl.addView(UiHelper.scroll(this, bd), new LinearLayout.LayoutParams(-1, 0, 1f));
         show(NEW, cl);
         sugq(sg, pk, "");
         f.requestFocus();
         hd.post(() -> getSystemService(InputMethodManager.class).showSoftInput(f, 0));
     }
 
+    /** Messages (fork): the New conversation page on screen, or null. */
+    private NewChatPage newPage;
+
+    /** Messages (fork): shows New conversation, Add people (to a group) or Send to (a share) in the Material You look. */
+    private void newConversation() {
+        boolean adding = addPeopleThread >= 0, sending = fwdText != null || fwdUri != null;
+        boolean several = adding || sending || !to.isEmpty();
+        NewChatPage page = new NewChatPage(this, new NewChatPage.Host() {
+            @Override
+            public ArrayList<String> picked() {
+                return to;
+            }
+
+            @Override
+            public String name(String number) {
+                return Main.this.name(number);
+            }
+
+            @Override
+            public View avatar(String number, String name, int side) {
+                return yav(number, () -> UiHelper.avatar(Main.this, name, db.colr(number, name), side));
+            }
+
+            @Override
+            public void search(String typed) {
+                sugq(null, null, typed);
+            }
+
+            @Override
+            public void openChat(String number) {
+                to.clear();
+                to.add(number);
+                toField.setText("");
+                start();
+            }
+
+            @Override
+            public void finish() {
+                start();
+            }
+
+            @Override
+            public boolean pickTyped() {
+                return a4ck(true) != null;
+            }
+
+            @Override
+            public void allowContacts() {
+                requestPermissions(new String[]{android.Manifest.permission.READ_CONTACTS}, PERMS);
+            }
+        }, this::back, adding ? "Add people" : sending ? "Send to" : several ? "New group" : "New conversation",
+                adding ? "Add" : sending ? "Send" : "Start chat", several, !several,
+                adding ? noSimChoice() : sims(NEW, 0, "With", this::newChat));
+        newPage = page;
+        toField = page.field;
+        toErr = page.error;
+        show(NEW, page.view);
+        sugq(null, null, "");
+        page.field.requestFocus();
+        hd.post(() -> getSystemService(InputMethodManager.class).showSoftInput(page.field, 0));
+    }
+
+    /** Messages (fork): a hidden view for pages without a SIM choice. */
+    private View noSimChoice() {
+        View none = new View(this);
+        none.setVisibility(View.GONE);
+        return none;
+    }
+
     /**
      * Shows or hides the recipient error under the To field.
      * @param s the error, or empty to hide it
      */
-    /** Messages (fork): the New conversation Start chat button, or null. */
-    private UiHelper.Press goBtn;
-
-    /** Messages (fork): shows Start chat only once a recipient is typed or picked. */
-    private void gshow() {
-        if (goBtn == null || toField == null) return;
-        boolean any = !to.isEmpty() || toField.getText().toString().trim().length() > 0 || fwdText != null || fwdUri != null;
-        goBtn.setVisibility(any ? View.VISIBLE : View.GONE);
-    }
-
     private void terr(String s) {
         toErr.setText(s);
         toErr.setVisibility(s.isEmpty() ? View.GONE : View.VISIBLE);
@@ -3244,7 +3284,6 @@ public final class Main extends Activity implements Chat.Host {
             }));
             put(pk, rw, 4, true);
         }
-        gshow();
     }
 
     /**
@@ -3332,7 +3371,8 @@ public final class Main extends Activity implements Chat.Host {
         }
         work.execute(() -> {
             try {
-                long t = db.lnew(String.join(", ", ns), ns.toArray(new String[0]), false);
+                long known = You.on && ns.size() == 1 ? db.chatWith(ns.get(0)) : 0L; // Messages (fork): the chat we already have
+                long t = known != 0L ? known : db.lnew(String.join(", ", ns), ns.toArray(new String[0]), false);
                 if (sub4 >= 0) db.ssb(t, sub4);
                 if (fwt4 != null || fwu4 != null) {
                     db.draft(t, fwt4 == null ? "" : fwt4, fwu4);
@@ -3427,6 +3467,10 @@ public final class Main extends Activity implements Chat.Host {
     private void sugq(LinearLayout sg, LinearLayout pk, String q) {
         final int g = ++sgn;
         if (!has(android.Manifest.permission.READ_CONTACTS)) {
+            if (You.on) { // Messages (fork)
+                newPage.showNote("Allow contacts to pick people by name", true);
+                return;
+            }
             sg.removeAllViews();
             sg.addView(UiHelper.text(this, "Contact suggestions need the contacts permission.", UiHelper.DIM, false));
             sg.addView(UiHelper.link(this, "Allow contacts", () ->
@@ -3435,6 +3479,7 @@ public final class Main extends Activity implements Chat.Host {
         }
         work.execute(() -> {
             ArrayList<String[]> rs = new ArrayList<>();
+            ArrayList<NewChatPage.Contact> found = new ArrayList<>(); // Messages (fork)
             String er = "";
             Uri cu = q.isEmpty() ? ContactsContract.CommonDataKinds.Phone.CONTENT_URI
                     : Uri.withAppendedPath(ContactsContract.CommonDataKinds.Phone.CONTENT_FILTER_URI, Uri.encode(q));
@@ -3443,22 +3488,31 @@ public final class Main extends Activity implements Chat.Host {
                     ContactsContract.CommonDataKinds.Phone.NUMBER,
                     ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
                     ContactsContract.CommonDataKinds.Phone.TYPE,
-                    ContactsContract.CommonDataKinds.Phone.LABEL},
+                    ContactsContract.CommonDataKinds.Phone.LABEL,
+                    ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI},
                     null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE LOCALIZED ASC")) {
                 if (c == null) throw new IllegalStateException("The contacts provider returned no cursor.");
-                // Messages (fork): each row also carries the contact id and the number's label (Mobile, Work...),
-                // so a contact with several numbers can show as one row
+                // Messages (fork): the contact id and the number's label (Mobile, Work...) too, so a contact with
+                // several numbers can show as one row
                 while (c.moveToNext() && rs.size() < 60) {
                     CharSequence label = ContactsContract.CommonDataKinds.Phone.getTypeLabel(getResources(),
                             c.isNull(3) ? 0 : c.getInt(3), Cid.nz(c.getString(4)));
-                    rs.add(new String[]{Cid.nz(c.getString(0)), Cid.nz(c.getString(1)), Cid.nz(c.getString(2)), String.valueOf(label)});
+                    rs.add(new String[]{Cid.nz(c.getString(0)), Cid.nz(c.getString(1))});
+                    if (You.on) found.add(new NewChatPage.Contact(Cid.nz(c.getString(0)), Cid.nz(c.getString(1)),
+                            Cid.nz(c.getString(2)), String.valueOf(label), contactPicture(c.getString(5))));
                 }
             } catch (RuntimeException ex) {
                 er = ex.toString();
+                RcsClient.err("new conversation: reading contacts", ex); // Messages (fork)
             }
             final String err = er;
             hd.post(() -> {
                 if (g != sgn || vw != NEW || isDestroyed()) return;
+                if (You.on) { // Messages (fork)
+                    if (err.isEmpty()) newPage.showContacts(found, q);
+                    else newPage.showNote("Contacts didn't load", false);
+                    return;
+                }
                 sugs(sg, pk, rs, err, q);
             });
         });
@@ -3486,17 +3540,13 @@ public final class Main extends Activity implements Chat.Host {
                     : "No contact matches \"" + q + "\".", UiHelper.DIM, false));
             return;
         }
-        if (You.on) {
-            contactSuggestions(sg, pk, rs);
-            return;
-        }
         for (String[] r : rs) {
             String nm = r[0].isEmpty() ? r[1] : r[0];
             LinearLayout rw = UiHelper.across(this);
             rw.setMinimumHeight(52 * u);
             rw.addView(yav(r[1], () -> UiHelper.avatar(this, nm, db.colr(r[1], nm), 40)));
             LinearLayout tx = UiHelper.column(this, UiHelper.line(this, nm, UiHelper.TEXT, false),
-                    UiHelper.line(this, You.on ? You.phone(r[1]) : r[1], UiHelper.DIM, false));
+                    UiHelper.line(this, r[1], UiHelper.DIM, false));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
             lp.setMarginStart(12 * u);
             rw.addView(tx, lp);
@@ -3515,96 +3565,25 @@ public final class Main extends Activity implements Chat.Host {
         }
     }
 
-    /** Messages (fork): contacts whose numbers are shown in the suggestions (by contact id). */
-    private final HashSet<String> openContacts = new HashSet<>();
+    /** Messages (fork): small contact pictures already read, by uri. */
+    private final java.util.concurrent.ConcurrentHashMap<String, Bitmap> contactPictures = new java.util.concurrent.ConcurrentHashMap<>();
 
     /**
-     * Messages (fork): the suggestions with one row per contact. A contact with two or more numbers shows
-     * "N numbers"; tapping it shows each number (with its label, like Mobile or Work), and tapping a number
-     * picks it.
-     * @param sg   the suggestion column
-     * @param pk   the picked number column
-     * @param rows each {name, number, contact id, number label}
+     * Messages (fork): reads the small picture of a contact. Worker thread.
+     * @param uri the picture's uri, or null
+     * @return the picture, or null when there's none or it doesn't open
      */
-    private void contactSuggestions(LinearLayout sg, LinearLayout pk, List<String[]> rows) {
-        int u = UiHelper.unit(this);
-        LinkedHashMap<String, List<String[]>> byContact = new LinkedHashMap<>();
-        for (String[] row : rows) {
-            String key = row[2].isEmpty() ? "n:" + row[1] : row[2];
-            List<String[]> numbers = byContact.computeIfAbsent(key, k -> new ArrayList<>());
-            String digits = PhoneNumberUtils.normalizeNumber(row[1]);
-            boolean repeat = false;
-            for (String[] seen : numbers) {
-                if (PhoneNumberUtils.normalizeNumber(seen[1]).equals(digits)) repeat = true;
-            }
-            if (!repeat) numbers.add(row);
+    private Bitmap contactPicture(String uri) {
+        if (uri == null) return null;
+        Bitmap known = contactPictures.get(uri);
+        if (known != null) return known;
+        try {
+            Bitmap picture = Chat.decode(this, Uri.parse(uri), You.dp(this, 40));
+            contactPictures.put(uri, picture);
+            return picture;
+        } catch (IOException | RuntimeException ex) {
+            return null; // the letter avatar takes its place
         }
-        for (Map.Entry<String, List<String[]>> contact : byContact.entrySet()) {
-            List<String[]> numbers = contact.getValue();
-            String[] first = numbers.get(0);
-            String name = first[0].isEmpty() ? first[1] : first[0];
-            boolean several = numbers.size() > 1;
-            boolean open = several && openContacts.contains(contact.getKey());
-            LinearLayout row = UiHelper.across(this);
-            row.setMinimumHeight(56 * u);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.addView(yav(first[1], () -> UiHelper.avatar(this, name, db.colr(first[1], name), 40)));
-            String under = several ? numbers.size() + " numbers" : You.phone(first[1]);
-            LinearLayout words = UiHelper.column(this, UiHelper.line(this, name, UiHelper.TEXT, false),
-                    UiHelper.line(this, under, UiHelper.DIM, false));
-            LinearLayout.LayoutParams wordsParams = new LinearLayout.LayoutParams(0, -2, 1f);
-            wordsParams.setMarginStart(12 * u);
-            row.addView(words, wordsParams);
-            if (several) {
-                View arrow = UiHelper.glyphView(this, "chevron-down", UiHelper.DIM, 1);
-                arrow.setRotation(open ? 180f : 0f);
-                row.addView(arrow);
-                row.setContentDescription(name + ", " + numbers.size() + " numbers, " + (open ? "hide" : "show") + " numbers");
-                row.setOnClickListener(v -> {
-                    if (!openContacts.remove(contact.getKey())) openContacts.add(contact.getKey());
-                    contactSuggestions(clear(sg), pk, rows);
-                });
-            } else {
-                row.setContentDescription(name + ", " + first[1]);
-                row.setOnClickListener(v -> pickNumber(pk, first[1]));
-            }
-            sg.addView(row);
-            if (!open) continue;
-            for (String[] number : numbers) {
-                LinearLayout numberRow = UiHelper.across(this);
-                numberRow.setMinimumHeight(48 * u);
-                numberRow.setGravity(Gravity.CENTER_VERTICAL);
-                numberRow.setPadding(52 * u, 0, 0, 0);
-                LinearLayout numberWords = UiHelper.column(this, UiHelper.line(this, You.phone(number[1]), UiHelper.TEXT, false),
-                        UiHelper.line(this, number[3], UiHelper.DIM, false));
-                numberRow.addView(numberWords, new LinearLayout.LayoutParams(0, -2, 1f));
-                numberRow.setContentDescription(name + ", " + number[3] + ", " + number[1]);
-                numberRow.setOnClickListener(v -> pickNumber(pk, number[1]));
-                sg.addView(numberRow);
-            }
-        }
-    }
-
-    /** Messages (fork): empties a column and gives it back. */
-    private static LinearLayout clear(LinearLayout column) {
-        column.removeAllViews();
-        return column;
-    }
-
-    /**
-     * Messages (fork): adds a tapped suggestion number to the picked list.
-     * @param pk     the picked number column
-     * @param number the number as saved in contacts
-     */
-    private void pickNumber(LinearLayout pk, String number) {
-        String n = a4num(number);
-        if (n == null) {
-            terr("Check " + number + ". Enter a phone number, a short code or an e-mail address.");
-            return;
-        }
-        if (!to.contains(n)) to.add(n);
-        toField.setText("");
-        trows(pk);
     }
 
     /**
